@@ -31,10 +31,20 @@ export class MgekoSource extends BaseSource {
 		return (s || '').replace(/[\s\u00a0]+/g, ' ').trim();
 	}
 
-	/** Site path, without query or host. */
+	/**
+	 * Site path without host or query. Ids never keep a trailing slash: the route parameter
+	 * `[...id]` sits behind a SvelteKit redirect that strips it, so the site's slashed URL
+	 * must be rebuilt at fetch time (see `url`).
+	 */
 	private path(id: string): string {
 		const p = (id.startsWith('http') ? new URL(id).pathname : id.split('?')[0]) || '';
-		return p.startsWith('/') ? p : `/${p}`;
+		const clean = `/${p.replace(/^\/+/, '')}`;
+		return clean.length > 1 ? clean.replace(/\/+$/, '') : clean;
+	}
+
+	/** The site answers 301 for a path without its trailing slash. */
+	private url(path: string): string {
+		return `${this.baseUrl}${path}/`;
 	}
 
 	/** Cards of the browse endpoint: `<article class="comic-card">` with an `/manga/` link. */
@@ -139,12 +149,12 @@ export class MgekoSource extends BaseSource {
 
 	async getMangaDetails(mangaId: string): Promise<MangaDetails> {
 		const path = this.path(mangaId);
-		const html = await this.fetchHtml(path);
+		const html = await this.fetchHtml(this.url(path));
 
 		// The info page list is cut at 50 rows; the all-chapters page is not.
 		let source = html;
 		try {
-			source = await this.fetchHtml(`${path.replace(/\/$/, '')}/all-chapters/`);
+			source = await this.fetchHtml(this.url(`${path}/all-chapters`));
 		} catch (e) {
 			console.error('[Mgeko] all-chapters failed, using the info page list:', e);
 		}
@@ -193,7 +203,7 @@ export class MgekoSource extends BaseSource {
 
 	async getChapterPages(chapterId: string): Promise<string[]> {
 		try {
-			const html = await this.fetchHtml(this.path(chapterId));
+			const html = await this.fetchHtml(this.url(this.path(chapterId)));
 			const pages: string[] = [];
 			for (const tag of BaseSource.tags(
 				html,
