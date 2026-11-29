@@ -27,7 +27,10 @@ const ALLOWED_HOSTS = [
 	'omegascans.org', // omega covers + chapter pages
 	'elftoon.net', // elftoon covers + chapter pages
 	'compsci88.com', // weebcentral covers
-	'lastation.us' // weebcentral chapter pages
+	'lastation.us', // weebcentral chapter pages
+	'imgsrv5.com', // mgeko covers + chapter pages
+	'cdn.mangageko.com', // mgeko banner images
+	'mgeko.cc' // mgeko site images
 ];
 
 /** Host is allowed if it equals an entry or is a subdomain of one. */
