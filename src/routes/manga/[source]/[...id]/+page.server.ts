@@ -18,35 +18,27 @@ const UNITS: [size: number, name: string][] = [
 	[12, 'month']
 ];
 
-/** Sources emit ISO, `dd/mm/yyyy` (komiku) or `Dec 27, 2023` (asura, older rows). */
-function parseDate(raw: string): { time: number; dateOnly: boolean } | null {
-	const s = raw.trim();
-	const dmy = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-	if (dmy) return { time: Date.UTC(+dmy[3], +dmy[2] - 1, +dmy[1]), dateOnly: true };
-	const time = Date.parse(s);
-	return Number.isNaN(time) ? null : { time, dateOnly: /^\d{4}-\d{2}-\d{2}$/.test(s) };
-}
+const MINUTES: Record<string, number> = {
+	minute: 1,
+	hour: 60,
+	day: 1440,
+	week: 10080,
+	month: 43800,
+	year: 525600
+};
 
+/** The plain relative text some sources print: "23 minutes", "6 days, 1 hour". */
+const RELATIVE =
+	/^(?:(\d+)\s*(minute|hour|day|week|month|year)s?)(?:,?\s*(\d+)\s*(minute|hour|day|week|month|year)s?)?$/i;
+
+/** Komiku prints a date only, on the WIB clock. */
+const DMY = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/;
+const WIB = 7 * 3600000;
 const DAY = 86400000;
 
-/**
- * One label for every source: "3 days ago". Text that is already relative ("last week",
- * "6 days, 1 hour") cannot be parsed and is shown unchanged.
- */
-function ago(raw: string, now = Date.now()): string {
-	const parsed = parseDate(raw);
-	if (!parsed) return raw;
-	const { time, dateOnly } = parsed;
-	// A date without a time can only be told in whole days, in UTC.
-	if (dateOnly) {
-		const days = Math.round((Math.floor(now / DAY) * DAY - time) / DAY);
-		if (days === 0) return 'today';
-		const n = Math.abs(days);
-		return `${n} day${n === 1 ? '' : 's'} ${days > 0 ? 'ago' : 'from now'}`;
-	}
-	const minutes = Math.abs(now - time) / 60000;
+/** The ladder from minutes up to years: "3 days ago", "2 years ago". */
+function label(minutes: number, suffix: string): string {
 	if (minutes < 1) return 'just now';
-	const suffix = time > now ? 'from now' : 'ago';
 	let n = minutes;
 	for (const [size, name] of UNITS) {
 		if (n < size) {
@@ -57,6 +49,33 @@ function ago(raw: string, now = Date.now()): string {
 	}
 	const years = Math.floor(n);
 	return `${years} year${years === 1 ? '' : 's'} ${suffix}`;
+}
+
+/**
+ * One label for every source. Text that is already relative is converted word for word,
+ * a bare date is counted in whole days, and anything else must be a timestamp.
+ */
+function ago(raw: string, now = Date.now()): string {
+	const s = raw.trim();
+	const rel = s.match(RELATIVE);
+	if (rel) {
+		const big = MINUTES[rel[2].toLowerCase()] * +rel[1];
+		const small = rel[4] ? MINUTES[rel[4].toLowerCase()] * +rel[3] : 0;
+		return label(big + small, 'ago');
+	}
+	const dmy = s.match(DMY);
+	if (dmy) {
+		const time = Date.UTC(+dmy[3], +dmy[2] - 1, +dmy[1]);
+		// The site's day starts 7 hours before UTC, so shift now onto that clock.
+		const days = Math.round((Math.floor((now + WIB) / DAY) * DAY - time) / DAY);
+		if (days === 0) return 'today';
+		const n = Math.abs(days);
+		return `${n} day${n === 1 ? '' : 's'} ${days > 0 ? 'ago' : 'from now'}`;
+	}
+	const time = Date.parse(s);
+	return Number.isNaN(time)
+		? raw
+		: label(Math.abs(now - time) / 60000, time > now ? 'from now' : 'ago');
 }
 
 export const load: PageServerLoad = async ({ params, setHeaders }) => {
