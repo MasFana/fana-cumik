@@ -5,7 +5,8 @@ import type { Manga, MangaDetails, Chapter } from '../types';
  * VortexScans Adapter (vortexscans.org)
  * - Listing/search: /series?page=N | /series?searchTerm=...
  * - Details: HTML SSR. Description div[itemprop="description"], genres a[href*="genres="].
- * - Chapters: <dl> metadata + chapter anchors with span.font-medium title and <time> date.
+ * - Chapters: from the dehydrated payload (`slug`/`number`/`title`/`createdAt`), which holds
+ *   every chapter; the SSR anchors only cover the newest page and carry the relative date.
  *
  * Parsing is regex over the raw HTML (no DOM); see BaseSource for the readers.
  */
@@ -132,15 +133,17 @@ export class VortexSource extends BaseSource {
 	private extractChapters(html: string, slug: string): Chapter[] {
 		// Payload-first: the SSR anchor list below is partial (the hero button and
 		// some rows are dropped), but the dehydrated SvelteKit payload in the same
-		// HTML lists every chapter. Only the relative dates live in the anchors.
-		const payloadRe = /\{id:\d+,slug:"(chapter-[\d.]+)",number:([\d.]+),title:"([^"]*)"/g;
+		// HTML lists every chapter, each with an exact `createdAt`.
+		const payloadRe =
+			/\{id:\d+,slug:"(chapter-[\d.]+)",number:([\d.]+),title:"([^"]*)"[^}]*?createdAt:"([^"]+)"/g;
 		const payload = slug
 			? Array.from(html.matchAll(payloadRe)).map((m) => {
 					const number = parseFloat(m[2]);
 					return {
 						id: `/series/${slug}/${m[1]}`,
 						number,
-						title: this.clean(m[3]) || `Chapter ${number}`
+						title: this.clean(m[3]) || `Chapter ${number}`,
+						date: this.clean(m[4])
 					};
 				})
 			: [];
@@ -205,12 +208,14 @@ export class VortexSource extends BaseSource {
 			);
 
 			chapters.push({ id, title, number, date });
+
+			// Keep the relative label as a fallback for rows the payload regex misses.
 			if (date) datesByNumber.set(number, date);
 		}
 
 		if (payload.length > 0) {
 			return payload
-				.map((c) => ({ ...c, date: datesByNumber.get(c.number) || '' }))
+				.map((c) => ({ ...c, date: c.date || datesByNumber.get(c.number) || '' }))
 				.filter((c, i, a) => a.findIndex((x) => x.id === c.id) === i)
 				.sort((a, b) => b.number - a.number);
 		}

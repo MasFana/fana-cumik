@@ -173,7 +173,11 @@ export class WeebcentralSource extends BaseSource {
 			const id = this.toPath(BaseSource.attr(BaseSource.open(body), 'href'));
 			if (!WeebcentralSource.CHAPTER_PATH.test(id) || seen.has(id)) continue;
 			seen.add(id);
-			const text = this.clean(BaseSource.text(BaseSource.inner(body, 'a')));
+			const text = this.clean(
+				// The row also holds the site's "Last Read" marker and the <time> text, and both
+				// land in the anchor text; the chapter name is the part before them.
+				BaseSource.text(BaseSource.inner(body, 'a')).replace(/Last Read[\s\S]*$/i, '')
+			);
 			const numMatch = text.match(/chapter\s*([\d.]+)/i);
 			const number = numMatch ? parseFloat(numMatch[1]) : 0;
 			// The row wrapper opens right before the anchor and holds the release time,
