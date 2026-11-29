@@ -47,6 +47,20 @@ export class MgekoSource extends BaseSource {
 		return `${this.baseUrl}${path}/`;
 	}
 
+	/**
+	 * Series path of an id. A chapter id is a reader path (`/reader/en/<slug>-chapter-20-eng-li`)
+	 * with no series in it, so the reader gives the slug back to the series page.
+	 */
+	private seriesPath(id: string): string {
+		const path = this.path(id);
+		if (!path.startsWith('/reader/')) return path;
+		const slug = path
+			.split('/')
+			.pop()!
+			.replace(/-chapter-[\d.]+[\s\S]*$/i, '');
+		return `/manga/${slug}`;
+	}
+
 	/** Cards of the browse endpoint: `<article class="comic-card">` with an `/manga/` link. */
 	private cards(html: string): Manga[] {
 		const res: Manga[] = [];
@@ -148,7 +162,7 @@ export class MgekoSource extends BaseSource {
 	}
 
 	async getMangaDetails(mangaId: string): Promise<MangaDetails> {
-		const path = this.path(mangaId);
+		const path = this.seriesPath(mangaId);
 		const html = await this.fetchHtml(this.url(path));
 
 		// The info page list is cut at 50 rows; the all-chapters page is not.
