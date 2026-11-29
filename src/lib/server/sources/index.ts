@@ -10,6 +10,7 @@ import { AsuraSource } from './impl/Asura';
 import { ElftoonSource } from './impl/Elftoon';
 import { KomikuSource } from './impl/Komiku';
 import { MangadexSource } from './impl/Mangadex';
+import { MgekoSource } from './impl/Mgeko';
 import { VortexSource } from './impl/Vortex';
 import { OmegaSource } from './impl/Omega';
 import { WeebcentralSource } from './impl/Weebcentral';
@@ -21,9 +22,10 @@ const sources: Record<string, IMangaSource> = {
 	elftoon: new ElftoonSource(),
 	komiku: new KomikuSource(),
 	mangadex: new MangadexSource(),
+	mgeko: new MgekoSource(),
 	vortex: new VortexSource(),
 	omega: new OmegaSource(),
-	weebcentral: new WeebcentralSource(),
+	weebcentral: new WeebcentralSource()
 };
 
 /**
@@ -33,7 +35,9 @@ const sources: Record<string, IMangaSource> = {
 export function getSource(sourceId: string): IMangaSource {
 	const source = sources[sourceId];
 	if (!source) {
-		throw new Error(`Source "${sourceId}" not found. Available sources: ${Object.keys(sources).join(', ')}`);
+		throw new Error(
+			`Source "${sourceId}" not found. Available sources: ${Object.keys(sources).join(', ')}`
+		);
 	}
 	return source;
 }
