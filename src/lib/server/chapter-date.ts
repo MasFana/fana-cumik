@@ -4,13 +4,13 @@
  * a bare `dd/mm/yyyy` date, and text that is already relative.
  */
 
-/** Steps that make up one unit, smallest first: minutes per hour, hours per day, and so on. */
+/** Minutes in one unit, largest first: the first threshold the value reaches names it. */
 const UNITS: [size: number, name: string][] = [
-	[60, 'minute'],
-	[24, 'hour'],
-	[7, 'day'],
-	[4.35, 'week'],
-	[12, 'month']
+	[525600, 'year'],
+	[43800, 'month'],
+	[10080, 'week'],
+	[1440, 'day'],
+	[60, 'hour']
 ];
 
 const MINUTES: Record<string, number> = {
@@ -34,16 +34,13 @@ const DAY = 86400000;
 /** The ladder from minutes up to years: "3 days ago", "2 years ago". */
 function label(minutes: number, suffix: string): string {
 	if (minutes < 1) return 'just now';
-	let n = minutes;
 	for (const [size, name] of UNITS) {
-		if (n < size) {
-			const v = Math.floor(n);
-			return `${v} ${name}${v === 1 ? '' : 's'} ${suffix}`;
-		}
-		n /= size;
+		if (minutes < size) continue;
+		const v = Math.floor(minutes / size);
+		return `${v} ${name}${v === 1 ? '' : 's'} ${suffix}`;
 	}
-	const years = Math.floor(n);
-	return `${years} year${years === 1 ? '' : 's'} ${suffix}`;
+	const v = Math.floor(minutes);
+	return `${v} minute${minutes < 2 ? '' : 's'} ${suffix}`;
 }
 
 /**

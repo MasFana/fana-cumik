@@ -1,48 +1,55 @@
 <script lang="ts">
 	import type { PageData } from './$types';
+	import { page } from '$app/stores';
 	import { Library, ExternalLink } from 'lucide-svelte';
+	import Seo from '$lib/components/Seo.svelte';
 
 	const { data }: { data: PageData } = $props();
 </script>
 
-<svelte:head>
-	<title>Sources | FanaCumik</title>
-	<meta name="description" content="Available manga sources" />
-</svelte:head>
+<Seo
+	title="Manga Sources | FanaCumik"
+	description={`Read manga online from ${data.sources.length} sources: ${data.sources.map((s) => s.name).join(', ')}.`}
+	canonical={$page.url.pathname}
+/>
 
-<div class="max-w-2xl mx-auto px-4 py-6">
+<div class="mx-auto max-w-2xl px-4 py-6">
 	<h1
-		class="text-2xl sm:text-3xl font-bold bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-accent)] bg-clip-text text-transparent mb-2"
+		class="mb-2 bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-accent)] bg-clip-text text-2xl font-bold text-transparent sm:text-3xl"
 	>
 		Sources
 	</h1>
-	<p class="text-sm text-zinc-500 mb-6">Available manga sources</p>
+	<p class="mb-6 text-sm text-zinc-500">Available manga sources</p>
 
 	<div class="space-y-3">
 		{#each data.sources as source}
 			<a
 				href="/?source={source.id}"
-				class="flex items-center gap-4 p-4 bg-zinc-900/50 border border-zinc-800/50 hover:border-[var(--color-primary)]/30 rounded-xl transition-all group"
+				class="group flex items-center gap-4 rounded-xl border border-zinc-800/50 bg-zinc-900/50 p-4 transition-all hover:border-[var(--color-primary)]/30"
 			>
 				<div
-					class="w-12 h-12 flex items-center justify-center rounded-lg bg-gradient-to-br from-[var(--color-primary)] to-[var(--color-accent)]"
+					class="flex h-12 w-12 items-center justify-center rounded-lg bg-gradient-to-br from-[var(--color-primary)] to-[var(--color-accent)]"
 				>
-					<Library class="w-5 h-5 text-white" />
+					<Library class="h-5 w-5 text-white" />
 				</div>
 
-				<div class="flex-1 min-w-0">
-					<h2 class="font-semibold text-white group-hover:text-[var(--color-primary)] transition-colors">
+				<div class="min-w-0 flex-1">
+					<h2
+						class="font-semibold text-white transition-colors group-hover:text-[var(--color-primary)]"
+					>
 						{source.name}
 					</h2>
-					<p class="text-xs text-zinc-500 truncate">{source.baseUrl}</p>
+					<p class="truncate text-xs text-zinc-500">{source.baseUrl}</p>
 				</div>
 
-				<ExternalLink class="w-4 h-4 text-zinc-600 group-hover:text-[var(--color-primary)] transition-colors" />
+				<ExternalLink
+					class="h-4 w-4 text-zinc-600 transition-colors group-hover:text-[var(--color-primary)]"
+				/>
 			</a>
 		{/each}
 	</div>
 
 	{#if data.sources.length === 0}
-		<div class="text-center py-20 text-zinc-500">No sources available.</div>
+		<div class="py-20 text-center text-zinc-500">No sources available.</div>
 	{/if}
 </div>

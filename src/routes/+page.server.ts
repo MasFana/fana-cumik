@@ -4,14 +4,24 @@
  * Fetches popular manga from the default source.
  */
 
-import { getAllSources, getSource } from '$lib/server/sources';
-import { error } from '@sveltejs/kit';
+import { getAllSources, getSource, getSourceList } from '$lib/server/sources';
+import { error, redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ url, setHeaders }) => {
+const knownSourceIds = new Set(getSourceList().map((s) => s.id));
+
+export const load: PageServerLoad = async ({ url, cookies, setHeaders }) => {
+	const sourceParam = url.searchParams.get('source');
+
+	// bare / + saved source in cookie: skip the asura scrape and 302 to the real source
+	if (sourceParam === null) {
+		const saved = cookies.get('fana_impl');
+		if (saved && knownSourceIds.has(saved)) redirect(302, `/?source=${saved}`);
+	}
+
 	// Get source from URL params, fallback to asura if none specified
-	const sourceId = url.searchParams.get('source') || 'asura';
-	const page = parseInt(url.searchParams.get('page') || '1');
+	const sourceId = sourceParam || 'asura';
+	const page = Math.max(1, parseInt(url.searchParams.get('page') || '1') || 1);
 	const query = url.searchParams.get('q') || '';
 
 	try {

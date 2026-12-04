@@ -4,15 +4,48 @@
 	import { BookOpen, Home, Library, History } from 'lucide-svelte';
 	import { getHistory } from '$lib/stores/history';
 	import { page, navigating } from '$app/stores';
-	import CatPawLoader from '$lib/components/CatPawLoader.svelte';
 
 	let { children } = $props();
 
 	// Check if we're on reader page for minimal header
 	let isReaderPage = $derived($page.url.pathname.startsWith('/read/'));
-	
-	// Loading state for navigation
-	let isLoading = $derived($navigating !== null);
+
+	// Top progress bar: same-url navigations must not flash it
+	let nav = $derived($navigating);
+	let samePath = $derived(nav?.from?.url.pathname === nav?.to?.url.pathname);
+	let sameQuery = $derived(nav?.from?.url.search === nav?.to?.url.search);
+	let isNavigating = $derived(nav !== null && !(samePath && sameQuery));
+
+	let barWidth = $state(0);
+	let barShown = $state(false);
+	let hideTimer: ReturnType<typeof setTimeout> | undefined;
+
+	// This effect must depend on isNavigating alone: reading barShown here would make the
+	// first tick re-run the effect and cancel the trickle it just started.
+	$effect(() => {
+		if (!isNavigating) return;
+		clearTimeout(hideTimer);
+		let tick: ReturnType<typeof setInterval> | undefined;
+		let shown = false;
+		const show = setTimeout(() => {
+			shown = true;
+			barShown = true;
+			barWidth = 12;
+			tick = setInterval(() => {
+				barWidth = Math.min(90, barWidth + (90 - barWidth) * 0.18);
+			}, 200);
+		}, 120);
+		return () => {
+			clearTimeout(show);
+			clearInterval(tick);
+			if (!shown) return;
+			barWidth = 100;
+			hideTimer = setTimeout(() => {
+				barShown = false;
+				barWidth = 0;
+			}, 250);
+		};
+	});
 
 	// Auto-hide navbar: hide on scroll down, reveal on scroll up
 	let hideNav = $state(false);
@@ -51,35 +84,26 @@
 	/>
 </svelte:head>
 
-<div class="min-h-screen bg-zinc-950 text-zinc-100 font-[Inter,system-ui,sans-serif]">
-	<!-- Global Loading Overlay -->
-	{#if isLoading}
-		<div 
-			class="fixed inset-0 bg-zinc-950/80 backdrop-blur-sm z-[100] flex items-center justify-center"
-			style="animation: fadeIn 0.2s ease-out;"
-		>
-			<CatPawLoader size="xl" variant="walking" />
-		</div>
-	{/if}
+{#if barShown}
+	<div class="nav-progress" style="width: {barWidth}%"></div>
+{/if}
 
+<div class="min-h-screen bg-zinc-950 font-[Inter,system-ui,sans-serif] text-zinc-100">
 	<!-- Navbar - Hidden on reader pages -->
 	{#if !isReaderPage}
 		<nav
-			class="fixed top-0 left-0 right-0 z-50 backdrop-blur-xl bg-zinc-950/80 border-b border-zinc-800/50 transition-transform duration-300 ease-out will-change-transform {hideNav
+			class="fixed top-0 right-0 left-0 z-50 border-b border-zinc-800/50 bg-zinc-950/80 backdrop-blur-xl transition-transform duration-300 ease-out will-change-transform {hideNav
 				? '-translate-y-full'
 				: 'translate-y-0'}"
 		>
-			<div class="max-w-7xl mx-auto px-4 sm:px-6">
-				<div class="flex items-center justify-between h-14">
+			<div class="mx-auto max-w-7xl px-4 sm:px-6">
+				<div class="flex h-14 items-center justify-between">
 					<!-- Logo -->
-					<a
-						href="/"
-						class="flex items-center gap-2 text-lg font-bold group"
-					>
+					<a href="/" class="group flex items-center gap-2 text-lg font-bold">
 						<div
-							class="p-1.5 rounded-lg bg-gradient-to-br from-[var(--color-primary)] to-[var(--color-accent)] group-hover:shadow-lg group-hover:shadow-[var(--color-primary)]/25 transition-all"
+							class="rounded-lg bg-gradient-to-br from-[var(--color-primary)] to-[var(--color-accent)] p-1.5 transition-all group-hover:shadow-[var(--color-primary)]/25 group-hover:shadow-lg"
 						>
-							<BookOpen class="w-4 h-4 text-white" />
+							<BookOpen class="h-4 w-4 text-white" />
 						</div>
 						<span
 							class="bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-accent)] bg-clip-text text-transparent"
@@ -91,23 +115,23 @@
 					<div class="flex items-center gap-1">
 						<a
 							href="/"
-							class="flex items-center justify-center gap-2 min-h-11 px-2.5 sm:px-3 rounded-lg text-sm text-zinc-400 hover:text-white hover:bg-zinc-800/50 transition-all"
+							class="flex min-h-11 items-center justify-center gap-2 rounded-lg px-2.5 text-sm text-zinc-400 transition-all hover:bg-zinc-800/50 hover:text-white sm:px-3"
 						>
-							<Home class="w-4 h-4" />
+							<Home class="h-4 w-4" />
 							<span class="hidden sm:inline">Browse</span>
 						</a>
 						<a
 							href="/sources"
-							class="flex items-center justify-center gap-2 min-h-11 px-2.5 sm:px-3 rounded-lg text-sm text-zinc-400 hover:text-white hover:bg-zinc-800/50 transition-all"
+							class="flex min-h-11 items-center justify-center gap-2 rounded-lg px-2.5 text-sm text-zinc-400 transition-all hover:bg-zinc-800/50 hover:text-white sm:px-3"
 						>
-							<Library class="w-4 h-4" />
+							<Library class="h-4 w-4" />
 							<span class="hidden sm:inline">Sources</span>
 						</a>
 						<a
 							href="/history"
-							class="flex items-center justify-center gap-2 min-h-11 px-2.5 sm:px-3 rounded-lg text-sm text-zinc-400 hover:text-white hover:bg-zinc-800/50 transition-all"
+							class="flex min-h-11 items-center justify-center gap-2 rounded-lg px-2.5 text-sm text-zinc-400 transition-all hover:bg-zinc-800/50 hover:text-white sm:px-3"
 						>
-							<History class="w-4 h-4" />
+							<History class="h-4 w-4" />
 							<span class="hidden sm:inline">History</span>
 						</a>
 					</div>
@@ -123,19 +147,28 @@
 
 	<!-- Footer - Hidden on reader -->
 	{#if !isReaderPage}
-		<footer class="mt-auto py-6 border-t border-zinc-800/50 text-center text-zinc-500 text-xs">
+		<footer class="mt-auto border-t border-zinc-800/50 py-6 text-center text-xs text-zinc-500">
 			FanaCumik - Manga Reader
 		</footer>
 	{/if}
 </div>
 
 <style>
-	@keyframes fadeIn {
-		from {
-			opacity: 0;
-		}
-		to {
-			opacity: 1;
+	.nav-progress {
+		position: fixed;
+		top: 0;
+		left: 0;
+		height: 2px;
+		z-index: 100;
+		pointer-events: none;
+		background: linear-gradient(to right, var(--color-primary), var(--color-accent));
+		box-shadow: 0 0 8px var(--color-primary);
+		transition: width 0.2s ease-out;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.nav-progress {
+			transition: none;
 		}
 	}
 </style>
