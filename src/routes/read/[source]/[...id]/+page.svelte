@@ -2,6 +2,8 @@
 	import type { PageData } from './$types';
 	import { onMount, tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { page } from '$app/stores';
+	import Seo from '$lib/components/Seo.svelte';
 	import {
 		ArrowLeft,
 		Maximize2,
@@ -15,17 +17,23 @@
 		Home,
 		Library
 	} from 'lucide-svelte';
-	import {
-		saveReading,
-		saveChapterProgress,
-		getChapterProgress
-	} from '$lib/stores/history';
+	import { saveReading, saveChapterProgress, getChapterProgress } from '$lib/stores/history';
 	import CatPawLoader from '$lib/components/CatPawLoader.svelte';
 	import ReaderPage from '$lib/components/ReaderPage.svelte';
+	import { onImageError, proxyImage } from '$lib/images';
 
 	const { data }: { data: PageData } = $props();
-	let { pages, source, chapterId, mangaInfo, chapters, currentChapter, prevChapter, nextChapter, error } =
-		$derived(data);
+	let {
+		pages,
+		source,
+		chapterId,
+		mangaInfo,
+		chapters,
+		currentChapter,
+		prevChapter,
+		nextChapter,
+		error
+	} = $derived(data);
 
 	let currentPage = $state(0);
 	let initialActivePage = $state(0);
@@ -141,10 +149,6 @@
 	// Auto-hide controls with delay
 	let hideControlsTimeout: ReturnType<typeof setTimeout> | null = null;
 	const HIDE_DELAY = 3000;
-
-	function proxyImage(url: string): string {
-		return `/api/proxy?url=${encodeURIComponent(url)}&source=${source}`;
-	}
 
 	function scheduleHideControls() {
 		if (hideControlsTimeout) clearTimeout(hideControlsTimeout);
@@ -484,51 +488,53 @@
 	}
 </script>
 
-<svelte:head>
-	<title>{currentChapter?.title || 'Chapter'}{currentChapter?.date ? ` · ${currentChapter.date}` : ''} - {mangaInfo?.title || 'Manga'} | FanaCumik</title>
-	<meta name="description" content="Read {mangaInfo?.title || 'manga'} {currentChapter?.title || ''} online for free" />
-</svelte:head>
+<Seo
+	title={`${mangaInfo?.title || 'Manga'} ${currentChapter?.title || 'Chapter'} | FanaCumik`}
+	description={`Read ${mangaInfo?.title || 'manga'} ${currentChapter?.title || ''} online, free and without an account.`}
+	type="article"
+	canonical={$page.url.pathname}
+/>
 
 <svelte:window onscroll={handleScroll} />
 
 <!-- Error State -->
 {#if error || !pages || pages.length === 0}
-	<div class="min-h-screen bg-black flex items-center justify-center px-4">
-		<div class="text-center max-w-md">
-			<AlertCircle class="w-16 h-16 text-red-500/80 mx-auto mb-4" />
-			<h1 class="text-2xl font-bold text-white mb-2">Unable to Load Chapter</h1>
-			<p class="text-zinc-400 mb-6">{error || 'Chapter not found or has no pages'}</p>
+	<div class="flex min-h-screen items-center justify-center bg-black px-4">
+		<div class="max-w-md text-center">
+			<AlertCircle class="mx-auto mb-4 h-16 w-16 text-red-500/80" />
+			<h1 class="mb-2 text-2xl font-bold text-white">Unable to Load Chapter</h1>
+			<p class="mb-6 text-zinc-400">{error || 'Chapter not found or has no pages'}</p>
 
-			<div class="flex flex-col sm:flex-row gap-3 justify-center items-center">
+			<div class="flex flex-col items-center justify-center gap-3 sm:flex-row">
 				<button
 					onclick={retryLoad}
-					class="flex items-center gap-2 px-6 py-3 bg-[var(--color-primary)] hover:opacity-90 rounded-xl font-medium transition-colors text-base shadow-lg shadow-[var(--color-primary)]/20 active:scale-[0.98]"
+					class="flex items-center gap-2 rounded-xl bg-[var(--color-primary)] px-6 py-3 text-base font-medium shadow-[var(--color-primary)]/20 shadow-lg transition-colors hover:opacity-90 active:scale-[0.98]"
 				>
-					<RefreshCw class="w-5 h-5" />
+					<RefreshCw class="h-5 w-5" />
 					Retry
 				</button>
 
 				{#if mangaInfo?.slug}
 					<a
 						href="/manga/{source}/{mangaInfo.slug}"
-						class="flex items-center gap-2 px-6 py-3 bg-zinc-800 hover:bg-zinc-700 rounded-xl font-medium transition-colors text-base border border-zinc-700 active:scale-[0.98]"
+						class="flex items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-800 px-6 py-3 text-base font-medium transition-colors hover:bg-zinc-700 active:scale-[0.98]"
 					>
-						<BookOpen class="w-5 h-5" />
+						<BookOpen class="h-5 w-5" />
 						Back to Manga
 					</a>
 				{:else}
 					<button
 						onclick={goBack}
-						class="flex items-center gap-2 px-6 py-3 bg-zinc-800 hover:bg-zinc-700 rounded-xl font-medium transition-colors text-base border border-zinc-700 active:scale-[0.98]"
+						class="flex items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-800 px-6 py-3 text-base font-medium transition-colors hover:bg-zinc-700 active:scale-[0.98]"
 					>
-						<ArrowLeft class="w-5 h-5" />
+						<ArrowLeft class="h-5 w-5" />
 						Go Back
 					</button>
 				{/if}
 
 				<button
 					onclick={() => changeSource(source === 'komiku' ? 'asura' : 'komiku')}
-					class="flex items-center gap-2 px-4 py-2 bg-zinc-700 hover:bg-zinc-600 rounded-lg text-sm transition-colors"
+					class="flex items-center gap-2 rounded-lg bg-zinc-700 px-4 py-2 text-sm transition-colors hover:bg-zinc-600"
 				>
 					Try {source === 'komiku' ? 'Asura' : 'Komiku'} instead
 				</button>
@@ -536,7 +542,10 @@
 
 			{#if mangaInfo?.slug}
 				<p class="mt-6 text-sm text-zinc-500">
-					Or try a different chapter from the <a href="/manga/{source}/{mangaInfo.slug}" class="text-[var(--color-primary)] hover:underline">manga page</a>
+					Or try a different chapter from the <a
+						href="/manga/{source}/{mangaInfo.slug}"
+						class="text-[var(--color-primary)] hover:underline">manga page</a
+					>
 				</p>
 			{/if}
 		</div>
@@ -553,11 +562,14 @@
 			aria-label="Manga Reader"
 		>
 			<!-- Reading Progress Bar -->
-			<div class="reader-progress" style="transform: scaleX({(currentPage + 1) / pages.length})"></div>
+			<div
+				class="reader-progress"
+				style="transform: scaleX({(currentPage + 1) / pages.length})"
+			></div>
 
 			<!-- Top Controls: one thin row on phones, full bar from sm up -->
 			<header
-				class="fixed top-0 left-0 right-0 z-50 transition-transform duration-300 ease-out will-change-transform {showControls
+				class="fixed top-0 right-0 left-0 z-50 transition-transform duration-300 ease-out will-change-transform {showControls
 					? 'translate-y-0'
 					: '-translate-y-full'}"
 				onpointerenter={(e) => {
@@ -565,39 +577,39 @@
 				}}
 			>
 				<div
-					class="flex items-center gap-0.5 sm:gap-1 h-12 sm:h-14 px-1.5 sm:px-4 bg-gradient-to-b from-black/90 via-black/60 to-transparent backdrop-blur-[2px]"
+					class="flex h-12 items-center gap-0.5 bg-gradient-to-b from-black/90 via-black/60 to-transparent px-1.5 backdrop-blur-[2px] sm:h-14 sm:gap-1 sm:px-4"
 				>
 					<button
 						onclick={goBack}
 						aria-label="Back to {mangaInfo?.title || 'manga'}"
-						class="flex items-center justify-center h-9 w-9 sm:w-auto sm:h-auto sm:px-3 sm:py-1.5 rounded-lg bg-white/10 text-zinc-200 active:bg-white/20 sm:hover:bg-white/20 transition-colors shrink-0"
+						class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/10 text-zinc-200 transition-colors active:bg-white/20 sm:h-auto sm:w-auto sm:px-3 sm:py-1.5 sm:hover:bg-white/20"
 					>
-						<ArrowLeft class="w-5 h-5 sm:w-4 sm:h-4" />
-						<span class="hidden sm:inline text-sm ml-1.5">Back</span>
+						<ArrowLeft class="h-5 w-5 sm:h-4 sm:w-4" />
+						<span class="ml-1.5 hidden text-sm sm:inline">Back</span>
 					</button>
 
 					{#if prevChapter}
 						<button
 							onclick={() => goToChapter(prevChapter.id)}
 							aria-label="Previous chapter"
-							class="flex items-center justify-center h-9 w-9 rounded-lg bg-white/10 text-zinc-200 active:bg-white/20 sm:hover:bg-white/20 transition-colors shrink-0"
+							class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/10 text-zinc-200 transition-colors active:bg-white/20 sm:hover:bg-white/20"
 						>
-							<ChevronLeft class="w-5 h-5" />
+							<ChevronLeft class="h-5 w-5" />
 						</button>
 					{/if}
 
 					<!-- Chapter title doubles as the chapter picker -->
-					<div class="relative flex-1 min-w-0">
+					<div class="relative min-w-0 flex-1">
 						<button
 							onclick={toggleChapterList}
 							aria-label="Select chapter"
-							class="flex items-center justify-center gap-1 w-full h-9 px-2 rounded-lg bg-white/10 text-zinc-100 active:bg-white/20 sm:hover:bg-white/20 transition-colors"
+							class="flex h-9 w-full items-center justify-center gap-1 rounded-lg bg-white/10 px-2 text-zinc-100 transition-colors active:bg-white/20 sm:hover:bg-white/20"
 						>
-							<span class="truncate text-[13px] sm:text-sm font-medium"
+							<span class="truncate text-[13px] font-medium sm:text-sm"
 								>{currentChapter?.title || 'Chapters'}</span
 							>
 							<ChevronDown
-								class="w-3.5 h-3.5 shrink-0 opacity-60 transition-transform {showChapterList
+								class="h-3.5 w-3.5 shrink-0 opacity-60 transition-transform {showChapterList
 									? 'rotate-180'
 									: ''}"
 							/>
@@ -605,26 +617,26 @@
 
 						{#if showChapterList}
 							<div
-								class="absolute top-full left-1/2 -translate-x-1/2 mt-1 w-[92vw] sm:w-80 max-h-[65vh] overflow-y-auto bg-zinc-900/95 backdrop-blur-md border border-zinc-700 rounded-xl shadow-xl z-50"
+								class="absolute top-full left-1/2 z-50 mt-1 max-h-[65vh] w-[92vw] -translate-x-1/2 overflow-y-auto rounded-xl border border-zinc-700 bg-zinc-900/95 shadow-xl backdrop-blur-md sm:w-80"
 							>
 								<div
-									class="sticky top-0 z-10 flex items-center gap-1 px-2 py-1.5 bg-zinc-950/95 backdrop-blur border-b border-white/10"
+									class="sticky top-0 z-10 flex items-center gap-1 border-b border-white/10 bg-zinc-950/95 px-2 py-1.5 backdrop-blur"
 								>
 									{#if mangaInfo?.slug}
 										<a
 											href="/manga/{source}/{mangaInfo.slug}"
-											class="flex items-center gap-1.5 flex-1 min-w-0 h-9 px-2 rounded-lg text-xs text-zinc-300 active:bg-white/10 sm:hover:bg-white/10 transition-colors"
+											class="flex h-9 min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2 text-xs text-zinc-300 transition-colors active:bg-white/10 sm:hover:bg-white/10"
 										>
-											<Library class="w-3.5 h-3.5 shrink-0" />
+											<Library class="h-3.5 w-3.5 shrink-0" />
 											<span class="truncate">{mangaInfo.title}</span>
 										</a>
 									{/if}
 									<a
 										href="/"
 										aria-label="Home"
-										class="flex items-center justify-center w-9 h-9 shrink-0 rounded-lg bg-white/10 active:bg-white/20 sm:hover:bg-white/20 transition-colors"
+										class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/10 transition-colors active:bg-white/20 sm:hover:bg-white/20"
 									>
-										<Home class="w-4 h-4" />
+										<Home class="h-4 w-4" />
 									</a>
 								</div>
 								{#each chapters as chapter}
@@ -636,12 +648,10 @@
 												? 'bg-[var(--color-primary)]/20 text-[var(--color-primary)]'
 												: 'text-zinc-300 hover:bg-white/5'}"
 										>
-											<div class="flex flex-col items-start truncate w-full">
+											<div class="flex w-full flex-col items-start truncate">
 												<span class="truncate font-medium">{chapter.title}</span>
 												{#if chapter.date}
-													<span class="truncate text-[10px] text-zinc-500"
-														>{chapter.date}</span
-													>
+													<span class="truncate text-[10px] text-zinc-500">{chapter.date}</span>
 												{/if}
 											</div>
 										</button>
@@ -653,23 +663,23 @@
 
 								<!-- Phones keep reader settings here so the bar stays one line -->
 								<div
-									class="sm:hidden sticky bottom-0 flex items-center justify-between gap-2 px-3 py-2 bg-zinc-950/95 backdrop-blur border-t border-white/10"
+									class="sticky bottom-0 flex items-center justify-between gap-2 border-t border-white/10 bg-zinc-950/95 px-3 py-2 backdrop-blur sm:hidden"
 								>
 									<button
 										onclick={toggleMode}
-										class="flex-1 h-9 bg-white/10 active:bg-white/20 rounded-lg text-xs font-medium"
+										class="h-9 flex-1 rounded-lg bg-white/10 text-xs font-medium active:bg-white/20"
 									>
 										{readerMode === 'vertical' ? 'Scroll mode' : 'Paged mode'}
 									</button>
 									<button
 										onclick={toggleFullscreen}
 										aria-label="Toggle fullscreen"
-										class="flex items-center justify-center w-9 h-9 bg-white/10 active:bg-white/20 rounded-lg"
+										class="flex h-9 w-9 items-center justify-center rounded-lg bg-white/10 active:bg-white/20"
 									>
 										{#if isFullscreen}
-											<Minimize2 class="w-4 h-4" />
+											<Minimize2 class="h-4 w-4" />
 										{:else}
-											<Maximize2 class="w-4 h-4" />
+											<Maximize2 class="h-4 w-4" />
 										{/if}
 									</button>
 								</div>
@@ -681,30 +691,30 @@
 						<button
 							onclick={() => goToChapter(nextChapter.id)}
 							aria-label="Next chapter"
-							class="flex items-center justify-center h-9 w-9 rounded-lg bg-white/10 text-zinc-200 active:bg-white/20 sm:hover:bg-white/20 transition-colors shrink-0"
+							class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/10 text-zinc-200 transition-colors active:bg-white/20 sm:hover:bg-white/20"
 						>
-							<ChevronRight class="w-5 h-5" />
+							<ChevronRight class="h-5 w-5" />
 						</button>
 					{/if}
 
 					<!-- Desktop-only extras -->
-					<div class="hidden sm:flex items-center gap-2 shrink-0">
+					<div class="hidden shrink-0 items-center gap-2 sm:flex">
 						<span class="text-xs text-zinc-500 tabular-nums">{currentPage + 1}/{pages.length}</span>
 						<button
 							onclick={toggleMode}
-							class="px-3 py-1.5 bg-white/10 hover:bg-white/20 rounded-lg text-xs font-medium transition-colors"
+							class="rounded-lg bg-white/10 px-3 py-1.5 text-xs font-medium transition-colors hover:bg-white/20"
 						>
 							{readerMode === 'vertical' ? 'Scroll' : 'Paged'}
 						</button>
 						<button
 							onclick={toggleFullscreen}
-							class="p-2 bg-white/10 hover:bg-white/20 rounded-lg transition-colors"
+							class="rounded-lg bg-white/10 p-2 transition-colors hover:bg-white/20"
 							title="Toggle Fullscreen"
 						>
 							{#if isFullscreen}
-								<Minimize2 class="w-4 h-4" />
+								<Minimize2 class="h-4 w-4" />
 							{:else}
-								<Maximize2 class="w-4 h-4" />
+								<Maximize2 class="h-4 w-4" />
 							{/if}
 						</button>
 					</div>
@@ -713,12 +723,13 @@
 
 			<!-- Vertical Scroll Mode with Spreading Priority Viewport Loading -->
 			{#if readerMode === 'vertical'}
-				<div class="reader-pages flex flex-col items-center pt-0 pb-8 w-full">
+				<div class="reader-pages flex w-full flex-col items-center pt-0 pb-8">
 					{#each pages as pageUrl, i (chapterId + '-' + i)}
 						<ReaderPage
 							pageIndex={i}
 							totalPages={pages.length}
-							proxyUrl={proxyImage(pageUrl)}
+							imageUrl={pageUrl}
+							fallbackUrl={proxyImage(pageUrl, source)}
 							shouldLoad={allowedToLoad[i] ?? false}
 							isNear={Math.abs(i - currentPage) <= 2}
 							isCurrent={i === currentPage}
@@ -731,31 +742,34 @@
 					{/each}
 
 					<!-- End of chapter navigation -->
-					<div class="flex flex-col items-center gap-4 py-8 px-4 w-full">
-						<p class="text-zinc-500 text-sm">End of chapter</p>
+					<div class="flex w-full flex-col items-center gap-4 px-4 py-8">
+						<p class="text-sm text-zinc-500">End of chapter</p>
 						<div class="flex items-center gap-3 text-sm">
 							{#if mangaInfo?.slug}
 								<a
 									href="/manga/{source}/{mangaInfo.slug}"
-									class="flex items-center gap-1.5 text-zinc-300 hover:text-white transition-colors"
+									class="flex items-center gap-1.5 text-zinc-300 transition-colors hover:text-white"
 								>
-									<Library class="w-4 h-4" />
+									<Library class="h-4 w-4" />
 									Manga details
 								</a>
 							{/if}
-							<a href="/" class="flex items-center gap-1.5 text-zinc-500 hover:text-zinc-300 transition-colors">
-								<Home class="w-4 h-4" />
+							<a
+								href="/"
+								class="flex items-center gap-1.5 text-zinc-500 transition-colors hover:text-zinc-300"
+							>
+								<Home class="h-4 w-4" />
 								Home
 							</a>
 						</div>
-						<div class="flex gap-3 w-full max-w-xs justify-center">
+						<div class="flex w-full max-w-xs justify-center gap-3">
 							{#if prevChapter}
 								<button
 									onclick={() => goToChapter(prevChapter.id)}
-									class="flex items-center gap-2 px-4 py-2 bg-zinc-800 hover:bg-zinc-700 rounded-lg text-sm transition-colors flex-1 justify-center"
+									class="flex flex-1 items-center justify-center gap-2 rounded-lg bg-zinc-800 px-4 py-2 text-sm transition-colors hover:bg-zinc-700"
 								>
-									<ChevronLeft class="w-4 h-4" />
-									<div class="text-left hidden sm:block">
+									<ChevronLeft class="h-4 w-4" />
+									<div class="hidden text-left sm:block">
 										<div class="truncate font-medium">{prevChapter.title}</div>
 										{#if prevChapter.date}
 											<div class="truncate text-[10px] text-zinc-500">{prevChapter.date}</div>
@@ -766,15 +780,15 @@
 							{#if nextChapter}
 								<button
 									onclick={() => goToChapter(nextChapter.id)}
-									class="flex items-center gap-2 px-4 py-2 bg-[var(--color-primary)] hover:opacity-90 rounded-lg text-sm font-medium transition-colors flex-1 justify-center"
+									class="flex flex-1 items-center justify-center gap-2 rounded-lg bg-[var(--color-primary)] px-4 py-2 text-sm font-medium transition-colors hover:opacity-90"
 								>
-									<div class="text-right hidden sm:block">
+									<div class="hidden text-right sm:block">
 										<div class="truncate font-medium">{nextChapter.title}</div>
 										{#if nextChapter.date}
 											<div class="truncate text-[10px] text-zinc-500">{nextChapter.date}</div>
 										{/if}
 									</div>
-									<ChevronRight class="w-4 h-4" />
+									<ChevronRight class="h-4 w-4" />
 								</button>
 							{/if}
 						</div>
@@ -783,7 +797,7 @@
 			{:else}
 				<!-- Horizontal Mode with Cat Paw Loading Fallback -->
 				<div
-					class="flex items-center justify-center min-h-screen pt-12 sm:pt-14 cursor-pointer relative"
+					class="relative flex min-h-screen cursor-pointer items-center justify-center pt-12 sm:pt-14"
 					role="button"
 					tabindex="0"
 					onclick={nextPage}
@@ -791,36 +805,45 @@
 				>
 					<!-- Prev Button -->
 					<button
-						class="fixed left-0 top-1/2 -translate-y-1/2 w-16 h-24 flex items-center justify-center bg-black/50 hover:bg-[var(--color-primary)]/50 transition-colors disabled:opacity-20 z-30"
+						class="fixed top-1/2 left-0 z-30 flex h-24 w-16 -translate-y-1/2 items-center justify-center bg-black/50 transition-colors hover:bg-[var(--color-primary)]/50 disabled:opacity-20"
 						onclick={(e) => {
 							e.stopPropagation();
 							prevPage();
 						}}
 						disabled={currentPage === 0}
 					>
-						<ChevronLeft class="w-8 h-8" />
+						<ChevronLeft class="h-8 w-8" />
 					</button>
 
-					<div class="relative flex items-center justify-center max-h-[95vh] max-w-[95vw] min-h-[350px] min-w-[250px]">
+					<div
+						class="relative flex max-h-[95vh] min-h-[350px] max-w-[95vw] min-w-[250px] items-center justify-center"
+					>
 						{#if !horizontalLoaded}
-							<div class="absolute inset-0 flex items-center justify-center z-10 pointer-events-none">
+							<div
+								class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center"
+							>
 								<CatPawLoader size="lg" text="Halaman {currentPage + 1} / {pages.length}" />
 							</div>
 						{/if}
 
 						{#key `${chapterId}-${currentPage}`}
 							<img
-								src={proxyImage(pages[currentPage])}
+								src={pages[currentPage]}
+								referrerpolicy="no-referrer"
 								alt="Page {currentPage + 1}"
 								fetchpriority="high"
 								decoding="async"
-								class="reader-image-horizontal max-h-[95vh] object-contain transition-opacity duration-300 {horizontalLoaded ? 'opacity-100' : 'opacity-0'}"
+								class="reader-image-horizontal max-h-[95vh] object-contain transition-opacity duration-300 {horizontalLoaded
+									? 'opacity-100'
+									: 'opacity-0'}"
 								style={isZoomed ? `transform: scale(${zoomLevel}); cursor: grab;` : ''}
 								onload={() => {
 									horizontalLoaded = true;
 									handlePageLoaded(currentPage);
 								}}
-								onerror={() => handlePageError(currentPage)}
+								onerror={(e) => {
+									if (!onImageError(e, pages[currentPage], source)) handlePageError(currentPage);
+								}}
 								ondblclick={toggleZoom}
 								ontouchend={handleTouchEnd}
 							/>
@@ -832,12 +855,15 @@
 						{#each pages as pageUrl, i}
 							{#if allowedToLoad[i] && i !== currentPage && !loadedStates[i]}
 								<img
-									src={proxyImage(pageUrl)}
+									src={pageUrl}
 									alt=""
+									referrerpolicy="no-referrer"
 									loading="lazy"
 									decoding="async"
 									onload={() => handlePageLoaded(i)}
-									onerror={() => handlePageError(i)}
+									onerror={(e) => {
+										if (!onImageError(e, pageUrl, source)) handlePageError(i);
+									}}
 								/>
 							{/if}
 						{/each}
@@ -845,14 +871,14 @@
 
 					<!-- Next Button -->
 					<button
-						class="fixed right-0 top-1/2 -translate-y-1/2 w-16 h-24 flex items-center justify-center bg-black/50 hover:bg-[var(--color-primary)]/50 transition-colors disabled:opacity-20 z-30"
+						class="fixed top-1/2 right-0 z-30 flex h-24 w-16 -translate-y-1/2 items-center justify-center bg-black/50 transition-colors hover:bg-[var(--color-primary)]/50 disabled:opacity-20"
 						onclick={(e) => {
 							e.stopPropagation();
 							nextPage();
 						}}
 						disabled={currentPage === pages.length - 1}
 					>
-						<ChevronRight class="w-8 h-8" />
+						<ChevronRight class="h-8 w-8" />
 					</button>
 				</div>
 			{/if}
@@ -860,18 +886,20 @@
 			<!-- Scroll Resume Notification Toast -->
 			{#if resumedPageNotification !== null}
 				<div
-					class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-4 py-2.5 bg-zinc-900/95 backdrop-blur-md border border-[var(--color-primary)]/40 rounded-full shadow-2xl text-xs sm:text-sm animate-fade-in"
+					class="animate-fade-in fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-full border border-[var(--color-primary)]/40 bg-zinc-900/95 px-4 py-2.5 text-xs shadow-2xl backdrop-blur-md sm:text-sm"
 				>
-					<span class="text-zinc-200">Melanjutkan di <strong>Hal. {resumedPageNotification}</strong></span>
+					<span class="text-zinc-200"
+						>Melanjutkan di <strong>Hal. {resumedPageNotification}</strong></span
+					>
 					<button
 						onclick={scrollToTop}
-						class="px-2.5 py-1 bg-[var(--color-primary)] hover:opacity-90 rounded-full text-white font-medium text-xs transition-colors shadow-md"
+						class="rounded-full bg-[var(--color-primary)] px-2.5 py-1 text-xs font-medium text-white shadow-md transition-colors hover:opacity-90"
 					>
 						Ke Awal
 					</button>
 					<button
 						onclick={() => (resumedPageNotification = null)}
-						class="text-zinc-400 hover:text-white text-xs px-1"
+						class="px-1 text-xs text-zinc-400 hover:text-white"
 						aria-label="Tutup notifikasi"
 					>
 						✕
@@ -905,7 +933,9 @@
 
 	/* Smooth header transitions */
 	header {
-		transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.3s ease;
+		transition:
+			transform 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+			opacity 0.3s ease;
 	}
 
 	/* Chapter dropdown animation */
@@ -948,11 +978,11 @@
 	}
 
 	/* Zoom cursor */
-	.reader-image-horizontal[style*="scale(2)"] {
+	.reader-image-horizontal[style*='scale(2)'] {
 		cursor: grab;
 	}
 
-	.reader-image-horizontal[style*="scale(2)"]:active {
+	.reader-image-horizontal[style*='scale(2)']:active {
 		cursor: grabbing;
 	}
 
@@ -963,18 +993,24 @@
 	}
 
 	/* Smooth chapter navigation buttons */
-	button[onclick*="goToChapter"] {
+	button[onclick*='goToChapter'] {
 		transition: all 0.15s ease;
 	}
 
-	button[onclick*="goToChapter"]:active {
+	button[onclick*='goToChapter']:active {
 		transform: scale(0.95);
 	}
 
 	/* Error state animations */
 	@keyframes fadeIn {
-		from { opacity: 0; transform: translateY(20px); }
-		to { opacity: 1; transform: translateY(0); }
+		from {
+			opacity: 0;
+			transform: translateY(20px);
+		}
+		to {
+			opacity: 1;
+			transform: translateY(0);
+		}
 	}
 
 	.animate-fade-in {

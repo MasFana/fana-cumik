@@ -4,6 +4,7 @@
 
 	let {
 		src = '',
+		fallback = '',
 		alt = '',
 		aspectRatio = 'aspect-[2/3]',
 		class: className = '',
@@ -11,6 +12,7 @@
 		imgClass = ''
 	}: {
 		src?: string;
+		fallback?: string;
 		alt?: string;
 		aspectRatio?: string;
 		class?: string;
@@ -20,44 +22,58 @@
 
 	let loadedSrc = $state<string | null>(null);
 	let errorSrc = $state<string | null>(null);
+	let usedFallback = $state(false);
 
-	let loaded = $derived(src !== '' && loadedSrc === src);
-	let error = $derived(src === '' || errorSrc === src);
+	// /api/proxy is only tried after the direct URL failed.
+	let currentSrc = $derived(usedFallback && fallback ? fallback : src);
+	let loaded = $derived(currentSrc !== '' && loadedSrc === currentSrc);
+	let error = $derived(currentSrc === '' || errorSrc === currentSrc);
 
 	function handleLoad() {
-		loadedSrc = src;
+		loadedSrc = currentSrc;
 	}
 
 	function handleError() {
-		errorSrc = src;
+		if (fallback && !usedFallback) {
+			usedFallback = true;
+			return;
+		}
+		errorSrc = currentSrc;
 	}
 </script>
 
-<div class="{aspectRatio} rounded-lg overflow-hidden bg-zinc-900/90 relative flex items-center justify-center border border-zinc-800/40 {className} {containerClass}">
+<div
+	class="{aspectRatio} relative flex items-center justify-center overflow-hidden rounded-lg border border-zinc-800/40 bg-zinc-900/90 {className} {containerClass}"
+>
 	{#if error}
-		<div class="flex flex-col items-center justify-center text-zinc-600 gap-1 p-2 text-center">
-			<BookOpen class="w-8 h-8 opacity-40" />
+		<div class="flex flex-col items-center justify-center gap-1 p-2 text-center text-zinc-600">
+			<BookOpen class="h-8 w-8 opacity-40" />
 			<span class="text-[10px] text-zinc-500">No Cover</span>
 		</div>
 	{:else}
 		<!-- Cat Paw Loader while image is loading -->
 		{#if !loaded}
-			<div class="absolute inset-0 flex items-center justify-center bg-zinc-900/95 z-10">
+			<div class="absolute inset-0 z-10 flex items-center justify-center bg-zinc-900/95">
 				<CatPawLoader size="sm" />
 			</div>
 		{/if}
 
 		<!-- The Cover Image -->
 		<img
-			{src}
+			src={currentSrc}
 			{alt}
 			loading="lazy"
+			referrerpolicy="no-referrer"
 			onload={handleLoad}
 			onerror={handleError}
-			class="w-full h-full object-cover transition-all duration-300 {loaded ? 'opacity-100 scale-100' : 'opacity-0 scale-95'} {imgClass}"
+			class="h-full w-full object-cover transition-all duration-300 {loaded
+				? 'scale-100 opacity-100'
+				: 'scale-95 opacity-0'} {imgClass}"
 		/>
 	{/if}
 
 	<!-- Hover shadow overlay -->
-	<div class="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-20"></div>
+	<div
+		class="pointer-events-none absolute inset-0 z-20 bg-gradient-to-t from-black/80 via-transparent opacity-0 transition-opacity group-hover:opacity-100"
+	></div>
 </div>

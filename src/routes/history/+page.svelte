@@ -1,8 +1,15 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { History, Trash2, BookOpen, Clock, ChevronRight } from 'lucide-svelte';
-	import { getHistory, clearHistory, removeFromHistory, type ReadingEntry } from '$lib/stores/history';
+	import {
+		getHistory,
+		clearHistory,
+		removeFromHistory,
+		type ReadingEntry
+	} from '$lib/stores/history';
 	import MangaCover from '$lib/components/MangaCover.svelte';
+	import Seo from '$lib/components/Seo.svelte';
+	import { proxyImage } from '$lib/images';
 
 	let history = $state<ReadingEntry[]>([]);
 
@@ -35,89 +42,84 @@
 	}
 </script>
 
-<svelte:head>
-	<title>History | FanaCumik</title>
-</svelte:head>
+<Seo title="Reading History | FanaCumik" noindex />
 
-<div class="max-w-3xl mx-auto px-4 py-5 sm:py-6">
-	<div class="flex items-center justify-between mb-6">
+<div class="mx-auto max-w-3xl px-4 py-5 sm:py-6">
+	<div class="mb-6 flex items-center justify-between">
 		<div>
-			<h1
-				class="text-2xl sm:text-3xl font-bold text-[var(--color-primary)]"
-			>
-				Reading History
-			</h1>
-			<p class="text-sm text-zinc-500 mt-1">{history.length} entries</p>
+			<h1 class="text-2xl font-bold text-[var(--color-primary)] sm:text-3xl">Reading History</h1>
+			<p class="mt-1 text-sm text-zinc-500">{history.length} entries</p>
 		</div>
 
 		{#if history.length > 0}
 			<button
 				onclick={handleClear}
-				class="flex items-center gap-2 min-h-11 px-3 text-sm text-red-400 hover:text-red-300 hover:bg-red-400/10 rounded-lg transition-colors"
+				class="flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm text-red-400 transition-colors hover:bg-red-400/10 hover:text-red-300"
 			>
-				<Trash2 class="w-4 h-4" />
+				<Trash2 class="h-4 w-4" />
 				Clear All
 			</button>
 		{/if}
 	</div>
 
 	{#if history.length === 0}
-		<div class="text-center py-20">
-			<History class="w-12 h-12 text-zinc-700 mx-auto mb-4" />
+		<div class="py-20 text-center">
+			<History class="mx-auto mb-4 h-12 w-12 text-zinc-700" />
 			<p class="text-zinc-500">No reading history yet.</p>
-			<p class="text-sm text-zinc-600 mt-1">Start reading to track your progress.</p>
+			<p class="mt-1 text-sm text-zinc-600">Start reading to track your progress.</p>
 		</div>
 	{:else}
 		<div class="space-y-2">
 			{#each history as entry}
 				<div
-					class="flex items-center gap-3 sm:gap-4 p-2.5 sm:p-3 bg-zinc-900/50 border border-zinc-800/50 rounded-xl group"
+					class="group flex items-center gap-3 rounded-xl border border-zinc-800/50 bg-zinc-900/50 p-2.5 sm:gap-4 sm:p-3"
 				>
 					<!-- Cover -->
 					<a href="/manga/{entry.sourceId}{entry.mangaId}" class="shrink-0">
 						<MangaCover
-							src="/api/proxy?url={encodeURIComponent(entry.cover)}&source={entry.sourceId}"
+							src={entry.cover}
+							fallback={proxyImage(entry.cover, entry.sourceId)}
 							alt={entry.mangaTitle}
 							containerClass="w-12 h-[4.5rem] sm:w-14 sm:h-20"
 						/>
 					</a>
 
 					<!-- Info -->
-					<div class="flex-1 min-w-0">
+					<div class="min-w-0 flex-1">
 						<a
 							href="/manga/{entry.sourceId}{entry.mangaId}"
-							class="font-medium text-zinc-300 hover:text-white transition-colors line-clamp-1"
+							class="line-clamp-1 font-medium text-zinc-300 transition-colors hover:text-white"
 						>
 							{entry.mangaTitle}
 						</a>
 						<a
 							href="/read/{entry.sourceId}{entry.chapterId}"
-							class="text-sm text-[var(--color-primary)] hover:opacity-80 transition-colors line-clamp-1"
+							class="line-clamp-1 text-sm text-[var(--color-primary)] transition-colors hover:opacity-80"
 						>
 							{entry.chapterTitle}
 						</a>
-						<div class="flex items-center gap-1 text-xs text-zinc-600 mt-1">
-							<Clock class="w-3 h-3" />
+						<div class="mt-1 flex items-center gap-1 text-xs text-zinc-600">
+							<Clock class="h-3 w-3" />
 							{formatTime(entry.timestamp)}
 						</div>
 					</div>
 
 					<!-- Actions -->
-					<div class="flex items-center gap-1 sm:gap-2 shrink-0">
+					<div class="flex shrink-0 items-center gap-1 sm:gap-2">
 						<a
 							href="/read/{entry.sourceId}{entry.chapterId}"
-							class="flex items-center justify-center min-h-11 min-w-11 px-3 bg-[var(--color-primary)] hover:opacity-90 rounded-lg text-sm font-medium transition-colors"
+							class="flex min-h-11 min-w-11 items-center justify-center rounded-lg bg-[var(--color-primary)] px-3 text-sm font-medium transition-colors hover:opacity-90"
 							aria-label="Continue reading {entry.chapterTitle}"
 						>
 							<span class="hidden sm:inline">Continue</span>
-							<ChevronRight class="w-4 h-4 sm:hidden" />
+							<ChevronRight class="h-4 w-4 sm:hidden" />
 						</a>
 						<button
 							onclick={() => handleRemove(entry.mangaId)}
-							class="flex items-center justify-center min-h-11 min-w-11 text-zinc-600 hover:text-red-400 transition-colors md:opacity-0 md:group-hover:opacity-100"
+							class="flex min-h-11 min-w-11 items-center justify-center text-zinc-600 transition-colors hover:text-red-400 md:opacity-0 md:group-hover:opacity-100"
 							aria-label="Remove {entry.mangaTitle} from history"
 						>
-							<Trash2 class="w-4 h-4" />
+							<Trash2 class="h-4 w-4" />
 						</button>
 					</div>
 				</div>
