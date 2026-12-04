@@ -57,11 +57,19 @@ interface NhentaiGallery {
 	}>;
 }
 
-interface NhentaiConfig {
-	image_servers: string[];
-	thumb_servers: string[];
-	announcement: string | null;
-}
+/** The gallery and thumbnail hosts, fixed for every gallery (the site's own config API). */
+const IMAGE_SERVERS = [
+	'https://i1.nhentai.net',
+	'https://i2.nhentai.net',
+	'https://i3.nhentai.net',
+	'https://i4.nhentai.net'
+];
+const THUMB_SERVERS = [
+	'https://t1.nhentai.net',
+	'https://t2.nhentai.net',
+	'https://t3.nhentai.net',
+	'https://t4.nhentai.net'
+];
 
 export class NhentaiSource extends BaseSource {
 	id = 'nhentai';
@@ -74,37 +82,37 @@ export class NhentaiSource extends BaseSource {
 		Accept: 'application/json'
 	};
 
-	private config: NhentaiConfig | null = null;
-
-	private async getConfig(): Promise<NhentaiConfig> {
-		if (this.config) return this.config;
-		try {
-			this.config = await this.fetchJson<NhentaiConfig>('/api/v2/config');
-			return this.config!;
-		} catch (e) {
-			console.error('[nhentai] getConfig failed:', e);
-			return {
-				image_servers: [
-					'https://i1.nhentai.net',
-					'https://i2.nhentai.net',
-					'https://i3.nhentai.net',
-					'https://i4.nhentai.net'
-				],
-				thumb_servers: [
-					'https://t1.nhentai.net',
-					'https://t2.nhentai.net',
-					'https://t3.nhentai.net',
-					'https://t4.nhentai.net'
-				],
-				announcement: null
-			};
+	/**
+	 * nhentai throttles by client IP and the Cloudflare egress is shared, so a 429 is common.
+	 * Ask again twice, and hold the answer at the edge for a few minutes: a gallery does not
+	 * change, and every cached read is one request the site never sees.
+	 */
+	private async api<T>(path: string): Promise<T> {
+		const waits = [1500, 5000];
+		const cache = (globalThis as { caches?: { default?: Cache } }).caches?.default;
+		const key = new Request(`${this.baseUrl}${path}`);
+		const hit = await cache?.match(key);
+		if (hit) return (await hit.json()) as T;
+		for (let attempt = 0; ; attempt++) {
+			try {
+				const data = await this.fetchJson<T>(path);
+				if (cache)
+					await cache.put(
+						key,
+						new Response(JSON.stringify(data), {
+							headers: { 'Content-Type': 'application/json', 'Cache-Control': 'max-age=600' }
+						})
+					);
+				return data;
+			} catch (e) {
+				if (attempt >= waits.length || !/429/.test((e as Error).message)) throw e;
+				await new Promise((r) => setTimeout(r, waits[attempt]));
+			}
 		}
 	}
-
-	private async pickImageServer(id: number): Promise<string> {
-		const cfg = await this.getConfig();
-		const idx = ((id % 4) + 4) % 4;
-		return cfg.image_servers[idx];
+	/** One request per read page: the host list is fixed, so the config call is not needed. */
+	private pickImageServer(id: number): string {
+		return IMAGE_SERVERS[((id % 4) + 4) % 4];
 	}
 
 	/** Ids reach us as `/gallery/<id>` from links, and bare in tests. */
@@ -112,16 +120,14 @@ export class NhentaiSource extends BaseSource {
 		return id.split(/[?#]/)[0].split('/').filter(Boolean).pop() || id;
 	}
 
-	private async pickThumbServer(id: number): Promise<string> {
-		const cfg = await this.getConfig();
-		const idx = ((id % 4) + 4) % 4;
-		return cfg.thumb_servers[idx];
+	private pickThumbServer(id: number): string {
+		return THUMB_SERVERS[((id % 4) + 4) % 4];
 	}
 
 	private async toManga(g: NhentaiGallerySummary): Promise<Manga> {
 		const id = String(g.id);
 		const title = g.english_title || g.japanese_title || `Gallery ${id}`;
-		const thumbServer = await this.pickThumbServer(g.id);
+		const thumbServer = this.pickThumbServer(g.id);
 		const cover = `${thumbServer}/${g.thumbnail}`;
 		return { id: `/gallery/${id}`, title, cover, sourceId: this.id };
 	}
@@ -130,7 +136,7 @@ export class NhentaiSource extends BaseSource {
 		const id = String(g.id);
 		const title = g.title.english || g.title.japanese || g.title.pretty || `Gallery ${id}`;
 
-		const thumbServer = await this.pickThumbServer(g.id);
+		const thumbServer = this.pickThumbServer(g.id);
 		const cover = `${thumbServer}/${g.cover.path}`;
 
 		const artistTags = g.tags.filter((t) => t.type === 'artist').map((t) => t.name);
@@ -165,7 +171,7 @@ export class NhentaiSource extends BaseSource {
 	async getLatestManga(page: number): Promise<Manga[]> {
 		try {
 			const perPage = 20;
-			const data = await this.fetchJson<NhentaiSearchResponse>(
+			const data = await this.api<NhentaiSearchResponse>(
 				`/api/v2/galleries?page=${page}&per_page=${perPage}`
 			);
 			const results = data.result || [];
@@ -178,7 +184,7 @@ export class NhentaiSource extends BaseSource {
 
 	async searchManga(query: string): Promise<Manga[]> {
 		try {
-			const data = await this.fetchJson<NhentaiSearchResponse>(
+			const data = await this.api<NhentaiSearchResponse>(
 				`/api/v2/search?query=${encodeURIComponent(query)}&page=1`
 			);
 			const results = data.result || [];
@@ -191,9 +197,7 @@ export class NhentaiSource extends BaseSource {
 
 	async getMangaDetails(mangaId: string): Promise<MangaDetails> {
 		try {
-			const data = await this.fetchJson<NhentaiGallery>(
-				`/api/v2/galleries/${this.lastSegment(mangaId)}`
-			);
+			const data = await this.api<NhentaiGallery>(`/api/v2/galleries/${this.lastSegment(mangaId)}`);
 			return this.toMangaDetails(data);
 		} catch (e) {
 			console.error('[nhentai] getMangaDetails failed:', e);
@@ -213,10 +217,10 @@ export class NhentaiSource extends BaseSource {
 
 	async getChapterPages(chapterId: string): Promise<string[]> {
 		try {
-			const data = await this.fetchJson<NhentaiGallery>(
+			const data = await this.api<NhentaiGallery>(
 				`/api/v2/galleries/${this.lastSegment(chapterId)}`
 			);
-			const imageServer = await this.pickImageServer(data.id);
+			const imageServer = this.pickImageServer(data.id);
 			return data.pages.map((p) => `${imageServer}/${p.path}`);
 		} catch (e) {
 			console.error('[nhentai] getChapterPages failed:', e);
