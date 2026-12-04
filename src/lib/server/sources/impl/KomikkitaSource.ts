@@ -100,35 +100,63 @@ export class KomikkitaSource extends BaseSource {
 		return images;
 	}
 
+	/**
+	 * The series cover on a category archive. The chapter cards carry it in a `<noscript>`
+	 * image with unquoted attributes, and the URL ends in a `?resize=` query. Skip the
+	 * site's own art (logo, icons, social links), which shares the same upload path.
+	 */
 	private async fetchCategoryCover(categoryId: string, categorySlug?: string): Promise<string> {
-		// Fetch category archive page and extract the cover image
-		// Archive URL uses slug: /category/{slug}/
 		const slug = categorySlug || categoryId;
 		try {
 			const html = await this.fetchHtml(`/category/${slug}/`);
-			// Look for the main cover image in the archive page
-			// Pattern: <img src="https://i1.wp.com/komikkita.net/wp-content/uploads/.../Title.jpg?resize=305,445"
 			const re =
-				/<img[^>]+src=["']([^"']*wp-content\/uploads[^"']*\.(?:jpg|jpeg|png|webp)[^"']*)["']/gi;
+				/(?:src|data-src)=["']?([^"'\s>]*(?:wp-content\/uploads|wp\.com\/komikkita\.net)[^"'\s>]*)/gi;
 			for (const m of html.matchAll(re)) {
-				const url = m[1];
-				if (url && !url.includes('svg') && !url.includes('lazyload') && !url.includes('resize=')) {
-					return this.normalizeCover(url);
-				}
-			}
-			// Fallback: try to find any wp.com image in the page (prefer larger ones without resize)
-			const wpRe =
-				/<img[^>]+(?:src|data-src)=["']([^"']*wp\.com\/komikkita\.net\/wp-content\/uploads[^"']*)["']/gi;
-			for (const m of html.matchAll(wpRe)) {
-				const url = m[1];
-				if (!url.includes('resize=')) {
-					return this.normalizeCover(url);
-				}
+				const url = BaseSource.decode(m[1]);
+				if (!/\.(?:jpe?g|png|webp)/i.test(url)) continue;
+				if (/svg|lazyload|komikkita\.png|cropped-|discord|telegram|-icon|logo/i.test(url)) continue;
+				return this.normalizeCover(url);
 			}
 		} catch (e) {
 			console.warn('[Komikkita] fetchCategoryCover failed:', e);
 		}
 		return '';
+	}
+	/** The category list with a cover per item, for the listing and the search. */
+	private async withCovers(data: WPCategory[]): Promise<Manga[]> {
+		const manga = data.map((cat) => this.categoryToManga(cat));
+		await Promise.all(
+			data.map(async (cat, i) => {
+				if (!manga[i].cover)
+					manga[i].cover = await this.fetchCategoryCover(String(cat.id), cat.slug);
+			})
+		);
+		return manga;
+	}
+	/**
+	 * Chapters come from the WP REST posts endpoint, which caps one page at 100 rows.
+	 * A long series (Martial Peak: 3860) needs the following pages too; 5 of them are
+	 * fetched at a time, which keeps the wait at a few seconds.
+	 * Shortcut: stop at 40 pages, a series of 4000 chapters; nothing there is longer.
+	 */
+	private async fetchAllPosts(categoryId: string): Promise<WPPost[]> {
+		const posts: WPPost[] = [];
+		for (let start = 1; start <= 40; start += 5) {
+			const batch = await Promise.all(
+				[0, 1, 2, 3, 4]
+					.map((i) => start + i)
+					.filter((page) => page <= 40)
+					.map((page) =>
+						this.fetchJson<WPPost[]>(
+							`${KomikkitaSource.WP_REST}/posts?categories=${categoryId}&per_page=100&page=${page}&orderby=date&order=desc&_fields=id,date,slug,title`
+						).catch(() => [])
+					)
+			);
+			for (const rows of batch) posts.push(...rows);
+			// Past the last page the endpoint answers 400, and the last real page is short.
+			if (batch.some((rows) => rows.length < 100)) break;
+		}
+		return posts;
 	}
 
 	async getLatestManga(page: number): Promise<Manga[]> {
@@ -137,16 +165,7 @@ export class KomikkitaSource extends BaseSource {
 			const data = await this.fetchJson<WPCategory[]>(
 				`${KomikkitaSource.WP_REST}/categories?per_page=24&page=${p}&orderby=count&order=desc`
 			);
-			const manga = data.map((cat) => this.categoryToManga(cat));
-
-			// Fetch covers for items that don't have one from yoast_head or featured media
-			for (const m of manga) {
-				if (!m.cover) {
-					const cat = data.find((c) => String(c.id) === m.id);
-					if (cat) m.cover = await this.fetchCategoryCover(m.id, cat.slug);
-				}
-			}
-			return manga;
+			return await this.withCovers(data);
 		} catch (e) {
 			console.error('[Komikkita] getLatestManga failed:', e);
 			return [];
@@ -158,15 +177,8 @@ export class KomikkitaSource extends BaseSource {
 			const data = await this.fetchJson<WPCategory[]>(
 				`${KomikkitaSource.WP_REST}/categories?search=${encodeURIComponent(query)}&per_page=24`
 			);
-			const manga = data.map((cat) => this.categoryToManga(cat));
 
-			for (const m of manga) {
-				if (!m.cover) {
-					const cat = data.find((c) => String(c.id) === m.id);
-					if (cat) m.cover = await this.fetchCategoryCover(m.id, cat.slug);
-				}
-			}
-			return manga;
+			return await this.withCovers(data);
 		} catch (e) {
 			console.error('[Komikkita] searchManga failed:', e);
 			return [];
@@ -249,9 +261,7 @@ export class KomikkitaSource extends BaseSource {
 
 		try {
 			// Fetch chapters via REST
-			const posts = await this.fetchJson<WPPost[]>(
-				`${KomikkitaSource.WP_REST}/posts?categories=${categoryId}&per_page=100&orderby=date&order=desc`
-			);
+			const posts = await this.fetchAllPosts(categoryId);
 			for (const post of posts) {
 				chapters.push(this.postToChapter(post, categoryId));
 			}

@@ -1,7 +1,7 @@
 /**
  * One label for every source's chapter date, so a list never mixes "30/11/2026" with
  * "21 hours ago" and an ISO timestamp. Sources print three kinds of value: a timestamp,
- * a bare `dd/mm/yyyy` date, and text that is already relative.
+ * a bare `dd/mm/yyyy` date, and text that is already relative, in English or Indonesian.
  */
 
 /** Minutes in one unit, largest first: the first threshold the value reaches names it. */
@@ -19,12 +19,23 @@ const MINUTES: Record<string, number> = {
 	day: 1440,
 	week: 10080,
 	month: 43800,
-	year: 525600
+	year: 525600,
+	// Komikindo prints these in Indonesian.
+	menit: 1,
+	jam: 60,
+	hari: 1440,
+	minggu: 10080,
+	bulan: 43800,
+	tahun: 525600
 };
 
-/** The plain relative text some sources print: "23 minutes", "6 days, 1 hour". */
-const RELATIVE =
-	/^(?:(\d+)\s*(minute|hour|day|week|month|year)s?)(?:,?\s*(\d+)\s*(minute|hour|day|week|month|year)s?)?$/i;
+/** The unit words a source may print, English and Indonesian, and their size in minutes. */
+const UNIT = 'minute|hour|day|week|month|year|menit|jam|hari|minggu|bulan|tahun';
+/** The plain relative text some sources print: "23 minutes", "6 days, 1 hour", "10 bulan yang lalu". */
+const RELATIVE = new RegExp(
+	`^(?:(\\d+)\\s*(${UNIT})s?)(?:,?\\s*(\\d+)\\s*(${UNIT})s?)?(?:\\s+(?:yang\\s+)?(?:ago|lalu))?$`,
+	'i'
+);
 
 /** Komiku prints a date only, on the WIB clock. */
 const DMY = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/;
@@ -45,7 +56,8 @@ function label(minutes: number, suffix: string): string {
 
 /**
  * A relative label for a chapter date. Text that is already relative is converted word
- * for word, a bare date is counted in whole days, and anything else must be a timestamp.
+ * for word, in either language, a bare date is counted in whole days, and anything else
+ * must be a timestamp.
  * Values that fit none of these are returned unchanged.
  */
 export function ago(raw: string, now = Date.now()): string {
@@ -65,7 +77,9 @@ export function ago(raw: string, now = Date.now()): string {
 		const n = Math.abs(days);
 		return `${n} day${n === 1 ? '' : 's'} ${days > 0 ? 'ago' : 'from now'}`;
 	}
-	const time = Date.parse(s);
+	// A date or a timestamp starts with a digit. Without that guard the engine reads
+	// any stray text ("Chapter 5") as a date and prints a wrong label.
+	const time = /^\d/.test(s) ? Date.parse(s) : NaN;
 	return Number.isNaN(time)
 		? raw
 		: label(Math.abs(now - time) / 60000, time > now ? 'from now' : 'ago');

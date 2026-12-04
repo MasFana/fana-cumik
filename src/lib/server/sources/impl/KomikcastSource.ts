@@ -64,7 +64,9 @@ export class KomikcastSource extends BaseSource {
 					data['@type'] === type ||
 					(Array.isArray(data) && data.some((d: { '@type'?: string }) => d['@type'] === type))
 				) {
-					return Array.isArray(data) ? data.find((d: { '@type'?: string }) => d['@type'] === type) : data;
+					return Array.isArray(data)
+						? data.find((d: { '@type'?: string }) => d['@type'] === type)
+						: data;
 				}
 			} catch {
 				// ignore malformed JSON-LD
@@ -173,16 +175,29 @@ export class KomikcastSource extends BaseSource {
 		}
 	}
 
+	/**
+	 * Every chapter of a series. The endpoint caps one page at 500 rows, so a longer
+	 * series needs the following pages too.
+	 */
+	private async fetchChapters(slug: string): Promise<KomikcastChapterApiResponse['data']> {
+		const all: KomikcastChapterApiResponse['data'] = [];
+		for (let page = 1; page <= 4; page++) {
+			const res = await this.fetchJson<KomikcastChapterApiResponse>(
+				`/api/v1/series/${encodeURIComponent(slug)}/chapters?order=desc&per_page=500&page=${page}`
+			);
+			all.push(...(res.data || []));
+			if (page >= (res.meta?.last_page ?? 1)) break;
+		}
+		return all;
+	}
 	async getMangaDetails(mangaId: string): Promise<MangaDetails> {
 		const path = mangaId.startsWith('/') ? mangaId : `/${mangaId}`;
 		const slug = this.getMangaSlug(path);
 
 		try {
-			const [detailHtml, chaptersJson] = await Promise.all([
+			const [detailHtml, chapterRows] = await Promise.all([
 				this.fetchHtml(path),
-				this.fetchJson<KomikcastChapterApiResponse>(
-					`/api/v1/series/${encodeURIComponent(slug)}/chapters?order=desc&per_page=500&page=1`
-				)
+				this.fetchChapters(slug)
 			]);
 
 			// Parse BookSeries JSON-LD
@@ -240,7 +255,7 @@ export class KomikcastSource extends BaseSource {
 			else status = 'Completed'; // default to completed if no badge found
 
 			// Build chapters from API (newest first via order=desc)
-			const chapters: Chapter[] = (chaptersJson.data || []).map((c) => ({
+			const chapters: Chapter[] = chapterRows.map((c) => ({
 				id: this.toPath(c.slug),
 				title: c.number_label || `Chapter ${c.number}`,
 				number: c.number,

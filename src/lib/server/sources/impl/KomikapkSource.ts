@@ -116,23 +116,19 @@ export class KomikapkSource extends BaseSource {
 				genre?: Array<{ name?: string }>;
 			} | null;
 
-			// Chapter links from HTML: /komik/{slug}/kmapk/{n}
+			// Chapter links from HTML: /komik/{slug}/kmapk/{n}. Read the anchor's own text:
+			// the rows between two links carry the site's menu, which is not a chapter title.
 			const chapters: Chapter[] = [];
 			const seen = new Set<number>();
-			for (const { body } of BaseSource.records(
-				html,
-				/<a\b[^>]*href="\/komik\/[^"]*\/kmapk\/\d+"[^>]*>/gi
+			for (const m of html.matchAll(
+				/<a\b[^>]*href="(\/komik\/[^"]*\/kmapk\/(\d+))"[^>]*>([\s\S]*?)<\/a>/gi
 			)) {
-				const link = BaseSource.attr(BaseSource.tag(body, /<a\b[^>]*>/i), 'href');
-				const text = BaseSource.text(body);
-				if (!link) continue;
-				const m = link.match(/\/kmapk\/(\d+)$/);
-				const number = m ? parseInt(m[1], 10) : 0;
+				const number = parseInt(m[2], 10);
 				if (!number || seen.has(number)) continue;
 				seen.add(number);
 				chapters.push({
-					id: this.toChapterId(link),
-					title: text || `Chapter ${number}`,
+					id: this.toChapterId(m[1]),
+					title: BaseSource.text(m[3]) || `Chapter ${number}`,
 					number,
 					date: ''
 				});

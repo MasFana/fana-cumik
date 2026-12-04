@@ -211,12 +211,11 @@ export class KomikindoSource extends BaseSource {
 		for (const tag of BaseSource.tags(html, /<img\b[^>]*>/gi)) {
 			const src = BaseSource.attr(tag, 'src') || BaseSource.attr(tag, 'data-src');
 			if (!src) continue;
-			// Filter out ads, avatars, icons — keep only chapter images on CDN domains
-			if (
-				src.includes('/media/') &&
-				(src.includes('.webp') || src.includes('.jpg') || src.includes('.png'))
-			) {
-				images.push(src.replace(/&amp;/g, '&'));
+			// Filter out ads, avatars, icons — keep only chapter images on CDN domains.
+			// The CDN names the file behind a query string ("...jpeg?mi_revision=2"), and
+			// the markup escapes the "&" as "&#038;".
+			if (src.includes('/media/') && /\.(?:jpe?g|png|webp|gif)(?:[?#]|$)/i.test(src)) {
+				images.push(BaseSource.decode(src));
 			}
 		}
 
