@@ -59,7 +59,7 @@ export class MangadexSource extends BaseSource {
 	baseUrl = 'https://api.mangadex.org';
 
 	protected override headers: Record<string, string> = {
-		'User-Agent': 'fana-cumik/1.0',
+		'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36',
 		Accept: 'application/json'
 	};
 
@@ -113,25 +113,8 @@ export class MangadexSource extends BaseSource {
 		}
 	}
 
-	async getMangaDetails(mangaId: string): Promise<MangaDetails> {
-		mangaId = this.normalizeId(mangaId);
-		const url = `/manga/${mangaId}?includes[]=cover_art&includes[]=author`;
-		const data = await this.fetchJson<MDSingleResponse>(url);
-		const item = data.data;
-		const attrs = item.attributes;
-
-		const authors = item.relationships
-			.filter((r) => r.type === 'author')
-			.map((r) => r.attributes?.name || '')
-			.filter(Boolean);
-
-		const genres = (attrs.tags || [])
-			.map((t) => t.attributes?.name?.['en'] || '')
-			.filter(Boolean);
-
-		const description =
-			attrs.description?.['en'] || Object.values(attrs.description || {})[0] || '';
-
+	/** Chapter list: EN + ID first, every language as the fallback. [] when the feed fails. */
+	private async chapters(mangaId: string): Promise<Chapter[]> {
 		// Fetch chapter list - try EN + ID first, fallback to all languages
 		const chapUrl =
 			`/manga/${mangaId}/feed?translatedLanguage[]=en&translatedLanguage[]=id` +
@@ -156,6 +139,29 @@ export class MangadexSource extends BaseSource {
 		} catch (e) {
 			console.error('[MangaDex] chapters fetch failed:', e);
 		}
+		return chapters;
+	}
+
+	async getMangaDetails(mangaId: string): Promise<MangaDetails> {
+		mangaId = this.normalizeId(mangaId);
+		// The manga record and its chapter feed are independent, so both go out together.
+		const url = `/manga/${mangaId}?includes[]=cover_art&includes[]=author`;
+		const [data, chapters] = await Promise.all([
+			this.fetchJson<MDSingleResponse>(url),
+			this.chapters(mangaId)
+		]);
+		const item = data.data;
+		const attrs = item.attributes;
+
+		const authors = item.relationships
+			.filter((r) => r.type === 'author')
+			.map((r) => r.attributes?.name || '')
+			.filter(Boolean);
+
+		const genres = (attrs.tags || []).map((t) => t.attributes?.name?.['en'] || '').filter(Boolean);
+
+		const description =
+			attrs.description?.['en'] || Object.values(attrs.description || {})[0] || '';
 
 		return {
 			id: `/${mangaId}`,
@@ -174,7 +180,8 @@ export class MangadexSource extends BaseSource {
 		const id = this.normalizeId(chapterId).split('/').filter(Boolean).at(-1) || '';
 		const data = await this.fetchJson<MDAtHomeResponse>(`/at-home/server/${id}?forcePort443=true`);
 		const { baseUrl, chapter } = data;
-		const files: string[] = chapter.data && chapter.data.length > 0 ? chapter.data : (chapter.dataSaver || []);
+		const files: string[] =
+			chapter.data && chapter.data.length > 0 ? chapter.data : chapter.dataSaver || [];
 		const folder = chapter.data && chapter.data.length > 0 ? 'data' : 'data-saver';
 		return files.map((fn: string) => `${baseUrl}/${folder}/${chapter.hash}/${fn}`);
 	}

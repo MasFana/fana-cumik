@@ -9,8 +9,14 @@
 import { AsuraSource } from './impl/Asura';
 import { ElftoonSource } from './impl/Elftoon';
 import { KomikuSource } from './impl/Komiku';
+import { KomikindoSource } from './impl/KomikindoSource';
+import { KomikkitaSource } from './impl/KomikkitaSource';
 import { MangadexSource } from './impl/Mangadex';
+import { KomikapkSource } from './impl/KomikapkSource';
+import { KomikcastSource } from './impl/KomikcastSource';
 import { MgekoSource } from './impl/Mgeko';
+import { NhentaiSource } from './impl/Nhentai';
+import { ShinigamiSource } from './impl/ShinigamiSource';
 import { VortexSource } from './impl/Vortex';
 import { OmegaSource } from './impl/Omega';
 import { WeebcentralSource } from './impl/Weebcentral';
@@ -21,10 +27,16 @@ const sources: Record<string, IMangaSource> = {
 	asura: new AsuraSource(),
 	elftoon: new ElftoonSource(),
 	komiku: new KomikuSource(),
+	komikindo: new KomikindoSource(),
+	komikkita: new KomikkitaSource(),
 	mangadex: new MangadexSource(),
 	mgeko: new MgekoSource(),
 	vortex: new VortexSource(),
 	omega: new OmegaSource(),
+	komikapk: new KomikapkSource(),
+	komikcast: new KomikcastSource(),
+	shinigami: new ShinigamiSource(),
+	nhentai: new NhentaiSource(),
 	weebcentral: new WeebcentralSource()
 };
 

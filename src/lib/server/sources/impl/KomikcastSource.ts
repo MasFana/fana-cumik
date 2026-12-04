@@ -1,0 +1,300 @@
+import { BaseSource } from '../BaseSource';
+import type { Manga, MangaDetails, Chapter } from '../types';
+
+interface KomikcastListJson {
+	mainEntity?: {
+		itemListElement?: Array<{
+			url: string;
+			name: string;
+		}>;
+	};
+}
+
+interface KomikcastDetailJson {
+	'@type'?: string;
+	name?: string;
+	description?: string;
+	image?: string;
+	genre?: string[];
+	author?: Array<{ name: string }>;
+	aggregateRating?: { ratingValue: string };
+}
+
+interface KomikcastChapterApiResponse {
+	data: Array<{
+		id: number;
+		slug: string;
+		number: number;
+		number_label: string;
+		title: string;
+		published_at: string;
+	}>;
+	links: { first: string; last: string; prev: string | null; next: string | null };
+	meta: { current_page: number; last_page: number; total: number; per_page: number };
+}
+
+/**
+ * Komikcast Adapter (komikcast.top)
+ * Indonesian manga/manhwa/manhua site.
+ * - Listing & Search: JSON-LD CollectionPage/ItemList in page HTML.
+ * - Details: JSON-LD BookSeries + chapter API /api/v1/series/{slug}/chapters.
+ * - Chapter pages: server-rendered HTML with <img src="https://komikcast.top/kc-img/...">.
+ * - Image host: komikcast.top/kc-img (no Referer needed, referrerpolicy=no-referrer).
+ */
+export class KomikcastSource extends BaseSource {
+	id = 'komikcast';
+	name = 'Komikcast';
+	baseUrl = 'https://komikcast.top';
+
+	/**
+	 * Extract first JSON-LD script of given @type from HTML.
+	 * The site embeds structured data in <script type="application/ld+json">.
+	 */
+	private extractJsonLd<T>(html: string, type: string): T | null {
+		const scripts = BaseSource.tags(
+			html,
+			/<script\b[^>]*type="application\/ld\+json"[^>]*>[\s\S]*?<\/script>/gi
+		);
+		for (const s of scripts) {
+			const content = BaseSource.inner(s, 'script');
+			if (!content) continue;
+			try {
+				const data = JSON.parse(content);
+				if (
+					data['@type'] === type ||
+					(Array.isArray(data) && data.some((d: { '@type'?: string }) => d['@type'] === type))
+				) {
+					return Array.isArray(data) ? data.find((d: { '@type'?: string }) => d['@type'] === type) : data;
+				}
+			} catch {
+				// ignore malformed JSON-LD
+			}
+		}
+		return null;
+	}
+
+	/** Normalize any URL/path to a relative path starting with '/' (no query). */
+	private toPath(input: string): string {
+		if (!input) return '/';
+		try {
+			const u = new URL(
+				input.startsWith('http')
+					? input
+					: `${this.baseUrl}${input.startsWith('/') ? '' : '/'}${input}`
+			);
+			const path = u.pathname;
+			return path.endsWith('/') ? path : path + '/';
+		} catch {
+			const p = input.replace(/^https?:\/\/[^/]+/, '').split('?')[0];
+			return p.startsWith('/') ? p : '/' + p;
+		}
+	}
+
+	/** Extract slug from manga path like "/i-am-a-max-level-priestess-in-another-world/". */
+	private getMangaSlug(mangaId: string): string {
+		return mangaId.replace(/^\/|\/+$/g, '');
+	}
+
+	/** Parse listing cards from HTML (uses JSON-LD ItemList + HTML card fallback for covers). */
+	private parseListing(html: string): Manga[] {
+		const res: Manga[] = [];
+
+		// First try JSON-LD (CollectionPage -> ItemList) to get all items with titles/URLs
+		const coll = this.extractJsonLd<KomikcastListJson>(html, 'CollectionPage');
+		const items = coll?.mainEntity?.itemListElement;
+
+		// Build a map of cover images from HTML cards (JSON-LD doesn't include covers)
+		const coverMap = new Map<string, string>();
+		for (const { body } of BaseSource.records(
+			html,
+			/<a\b[^>]*class="[^"]*card card-hover overflow-hidden[^"]*"[^>]*>/gi
+		)) {
+			const link = BaseSource.attr(BaseSource.open(body), 'href');
+			const imgTag = BaseSource.tag(body, /<img\b[^>]*>/i);
+			const cover = BaseSource.attr(imgTag, 'src') || BaseSource.attr(imgTag, 'data-src');
+			if (link && cover)
+				coverMap.set(this.toPath(link), cover.startsWith('http') ? cover : `https:${cover}`);
+		}
+
+		if (items && items.length > 0) {
+			for (const it of items) {
+				const path = this.toPath(it.url);
+				res.push({
+					id: path,
+					title: it.name,
+					cover: coverMap.get(path) || '',
+					sourceId: this.id
+				});
+			}
+			return res;
+		}
+
+		// Fallback: parse HTML cards if JSON-LD missing
+		for (const { body } of BaseSource.records(
+			html,
+			/<a\b[^>]*class="[^"]*card card-hover overflow-hidden[^"]*"[^>]*>/gi
+		)) {
+			const link = BaseSource.attr(BaseSource.open(body), 'href');
+			const imgTag = BaseSource.tag(body, /<img\b[^>]*>/i);
+			const cover = BaseSource.attr(imgTag, 'src') || BaseSource.attr(imgTag, 'data-src');
+			const h3 = BaseSource.tag(body, /<h3\b[^>]*>[\s\S]*?<\/h3>/i);
+			const title = BaseSource.text(h3);
+
+			if (title && link) {
+				res.push({
+					id: this.toPath(link),
+					title,
+					cover: cover.startsWith('http') ? cover : cover ? `https:${cover}` : '',
+					sourceId: this.id
+				});
+			}
+		}
+		return res;
+	}
+
+	async getLatestManga(page: number): Promise<Manga[]> {
+		try {
+			const path = page <= 1 ? '/manga/' : `/manga/page/${page}/`;
+			const html = await this.fetchHtml(path);
+			return this.parseListing(html);
+		} catch (e) {
+			console.error('[Komikcast] getLatestManga failed:', e);
+			return [];
+		}
+	}
+
+	async searchManga(query: string): Promise<Manga[]> {
+		try {
+			const html = await this.fetchHtml(`/search?q=${encodeURIComponent(query)}`);
+			return this.parseListing(html);
+		} catch (e) {
+			console.error('[Komikcast] searchManga failed:', e);
+			return [];
+		}
+	}
+
+	async getMangaDetails(mangaId: string): Promise<MangaDetails> {
+		const path = mangaId.startsWith('/') ? mangaId : `/${mangaId}`;
+		const slug = this.getMangaSlug(path);
+
+		try {
+			const [detailHtml, chaptersJson] = await Promise.all([
+				this.fetchHtml(path),
+				this.fetchJson<KomikcastChapterApiResponse>(
+					`/api/v1/series/${encodeURIComponent(slug)}/chapters?order=desc&per_page=500&page=1`
+				)
+			]);
+
+			// Parse BookSeries JSON-LD
+			const book = this.extractJsonLd<KomikcastDetailJson>(detailHtml, 'BookSeries');
+
+			const title =
+				book?.name ||
+				BaseSource.text(BaseSource.tag(detailHtml, /<h1\b[^>]*>[\s\S]*?<\/h1>/i)).replace(
+					/\s+Bahasa Indonesia\s*$/i,
+					''
+				);
+			const cover = book?.image || '';
+
+			// Description: JSON-LD first, fallback to HTML Sinopsis section
+			let description = book?.description || '';
+			if (!description) {
+				// Pattern: <h2...>Sinopsis</h2> followed by <div class="text-ink-200...">
+				const afterH2 = detailHtml.split(/<h2[^>]*>Sinopsis<\/h2>/i)[1];
+				if (afterH2) {
+					const divHtml = BaseSource.tag(
+						afterH2,
+						/<div[^>]*class="[^"]*text-ink-200[^"]*"[^>]*>[\s\S]*?<\/div>/i
+					);
+					description = BaseSource.text(divHtml).trim();
+				}
+			}
+
+			// Genres: JSON-LD only (HTML nav genres are global, not manga-specific)
+			const genres: string[] = book?.genre || [];
+
+			// Authors: JSON-LD first, fallback to HTML Author field
+			let authors = book?.author?.map((a) => a.name) || [];
+			if (authors.length === 0) {
+				const authorDt = BaseSource.tag(
+					detailHtml,
+					/<dt[^>]*>Author<\/dt>[\s\S]*?<dd[^>]*>[\s\S]*?<\/dd>/i
+				);
+				if (authorDt) {
+					const authorText = BaseSource.text(
+						BaseSource.tag(authorDt, /<dd[^>]*>[\s\S]*?<\/dd>/i)
+					).trim();
+					if (authorText)
+						authors = authorText
+							.split(/[,;]/)
+							.map((s) => s.trim())
+							.filter(Boolean);
+				}
+			}
+
+			// Status: check for pill-ongoing/pill-completed badge (manga-specific, not nav)
+			let status = 'Unknown';
+			if (detailHtml.includes('pill-ongoing')) status = 'Ongoing';
+			else if (detailHtml.includes('pill-completed')) status = 'Completed';
+			else if (detailHtml.includes('>Tamat<')) status = 'Completed';
+			else status = 'Completed'; // default to completed if no badge found
+
+			// Build chapters from API (newest first via order=desc)
+			const chapters: Chapter[] = (chaptersJson.data || []).map((c) => ({
+				id: this.toPath(c.slug),
+				title: c.number_label || `Chapter ${c.number}`,
+				number: c.number,
+				date: c.published_at
+			}));
+
+			return {
+				id: path,
+				sourceId: this.id,
+				title: title || slug,
+				cover: cover.startsWith('http') ? cover : cover ? `https:${cover}` : '',
+				description,
+				authors,
+				status,
+				genres,
+				chapters
+			};
+		} catch (e) {
+			console.error('[Komikcast] getMangaDetails failed:', e);
+			const slug = this.getMangaSlug(path);
+			return {
+				id: path,
+				sourceId: this.id,
+				title: slug,
+				cover: '',
+				description: '',
+				authors: [],
+				status: 'Unknown',
+				genres: [],
+				chapters: []
+			};
+		}
+	}
+
+	async getChapterPages(chapterId: string): Promise<string[]> {
+		const path = chapterId.startsWith('/') ? chapterId : `/${chapterId}`;
+
+		try {
+			const html = await this.fetchHtml(path);
+			const images: string[] = [];
+
+			// Chapter images are <img src="https://komikcast.top/kc-img/..."> in the reader area
+			for (const tag of BaseSource.tags(
+				html,
+				/<img\b[^>]*src="https:\/\/komikcast\.top\/kc-img\/[^"]*"[^>]*>/gi
+			)) {
+				const src = BaseSource.attr(tag, 'src');
+				if (src && !images.includes(src)) images.push(src);
+			}
+
+			return images;
+		} catch (e) {
+			console.error('[Komikcast] getChapterPages failed:', e);
+			return [];
+		}
+	}
+}

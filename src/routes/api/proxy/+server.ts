@@ -12,13 +12,16 @@ import type { RequestHandler } from './$types';
 
 // Standard User-Agent to avoid bot detection
 const USER_AGENT =
-	'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+	'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36';
 
 // Hosts this proxy may fetch from. Exists so the endpoint cannot be used as an
 // open relay for arbitrary web content. Derived from live source adapters.
 const ALLOWED_HOSTS = [
 	'asurascans.com', // asura covers
 	'komiku.org', // komiku thumbnails + chapter pages
+	'komikcast.top', // komikcast covers + chapter pages
+	'komikkita.net', // komikkita covers
+	'komikkita1.b-cdn.net', // komikkita chapter pages
 	'komiku.to', // komiku thumbnails
 	'mangadex.org', // mangadex uploads
 	'mangadex.network', // mangadex at-home nodes
@@ -30,7 +33,16 @@ const ALLOWED_HOSTS = [
 	'lastation.us', // weebcentral chapter pages
 	'imgsrv5.com', // mgeko covers + chapter pages
 	'cdn.mangageko.com', // mgeko banner images
-	'mgeko.cc' // mgeko site images
+	'mgeko.cc', // mgeko site images
+	's1.cdn-guard.com', // komikapk covers + chapter pages
+	'komikindo.ch', // komikindo covers
+	'bukansiapasiapa.lol', // komikindo chapter pages
+	'amatipolanyatirudesainnya.lol', // komikindo chapter pages (rotating host)
+	'ss.guatauaslinyalusiapa.asia', // komikindo chapter pages (rotating host)
+	'ss.menjadimanusiaikan.asia', // komikindo chapter pages (rotating host)
+	'ss.rasainginberak.asia', // komikindo chapter pages (rotating host)
+	'cdn.shinigami.gg', // shinigami covers + chapter pages
+	'nhentai.net' // nhentai i*/t* cover and page servers
 ];
 
 /** Host is allowed if it equals an entry or is a subdomain of one. */

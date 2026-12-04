@@ -1,0 +1,190 @@
+import { BaseSource } from '../BaseSource';
+import type { Manga, MangaDetails, Chapter } from '../types';
+
+/**
+ * Komikapk Adapter (komikapk.app)
+ * Indonesian manga site. Server-rendered HTML (SvelteKit SSR).
+ * - Latest: JSON-LD in <script type="application/ld+json"> on /pustaka/semua/semua/terbaru/{page}
+ * - Search: HTML cards on /pencarian?q=
+ * - Detail: JSON-LD for meta + HTML chapter links /komik/{slug}/kmapk/{n}
+ * - Chapter pages: <img src="https://s1.cdn-guard.com/komikapk2-chapter/{slug}/chapter-{n}/image-XXXX.webp">
+ */
+export class KomikapkSource extends BaseSource {
+	id = 'komikapk';
+	name = 'Komikapk';
+	baseUrl = 'https://komikapk.app';
+
+	/** Extract JSON-LD from a script tag's raw HTML. */
+	private jsonLd(html: string): unknown {
+		const tag = BaseSource.tag(
+			html,
+			/<script\b[^>]*type="application\/ld\+json"[^>]*>[\s\S]*?<\/script>/i
+		);
+		const inner = BaseSource.inner(tag, 'script');
+		if (!inner) return null;
+		try {
+			return JSON.parse(inner);
+		} catch {
+			return null;
+		}
+	}
+
+	/** Normalise any site path to absolute URL. */
+	private abs(url: string): string {
+		if (!url) return '';
+		if (url.startsWith('http')) return url;
+		return new URL(url, this.baseUrl).toString();
+	}
+
+	/** Chapter ID is the relative path /komik/{slug}/kmapk/{n}. */
+	private toChapterId(link: string): string {
+		const u = new URL(link, this.baseUrl);
+		return u.pathname.replace(/\/+$/g, '');
+	}
+
+	async getLatestManga(page: number): Promise<Manga[]> {
+		try {
+			const p = Number.isFinite(page) && page > 0 ? Math.floor(page) : 1;
+			const html = await this.fetchHtml(`/pustaka/semua/semua/terbaru/${p}`);
+			const ld = this.jsonLd(html) as {
+				mainEntity?: { itemListElement?: Array<{ name: string; url: string }> };
+			} | null;
+			const items = ld?.mainEntity?.itemListElement || [];
+			const res: Manga[] = [];
+			for (const it of items) {
+				if (!it.name || !it.url) continue;
+				const slug = new URL(it.url).pathname.replace(/^\/komik\//, '').replace(/\/+$/g, '');
+				if (!slug) continue;
+				res.push({
+					id: `/komik/${slug}`,
+					title: it.name,
+					cover: `https://s1.cdn-guard.com/komikapk2-cover/${slug}.webp`,
+					sourceId: this.id
+				});
+			}
+			return res;
+		} catch (e) {
+			console.error('[Komikapk] getLatestManga failed:', e);
+			return [];
+		}
+	}
+
+	async searchManga(query: string): Promise<Manga[]> {
+		try {
+			const html = await this.fetchHtml(`/pencarian?q=${encodeURIComponent(query)}`);
+			const res: Manga[] = [];
+			for (const { body } of BaseSource.records(
+				html,
+				/<a\b[^>]*href="\.[/]?komik\/[^"]*"[^>]*class="[^"]*border-base-300[^"]*"[^>]*>/gi
+			)) {
+				const link = BaseSource.attr(BaseSource.tag(body, /<a\b[^>]*>/i), 'href');
+				const imgTag = BaseSource.tag(body, /<img\b[^>]*>/i);
+				const cover = BaseSource.attr(imgTag, 'src');
+				const titleTag = BaseSource.tag(
+					body,
+					/<div\b[^>]*class="[^"]*font-display[^"]*bg-base-2[^"]*"[^>]*>[\s\S]*?<\/div>/i
+				);
+				const title = BaseSource.text(titleTag);
+				if (title && link) {
+					const slug = link.replace(/^\.\/komik\//, '').replace(/\/+$/g, '');
+					res.push({
+						id: `/komik/${slug}`,
+						title,
+						cover: this.abs(cover),
+						sourceId: this.id
+					});
+				}
+			}
+			return res;
+		} catch (e) {
+			console.error('[Komikapk] searchManga failed:', e);
+			return [];
+		}
+	}
+
+	async getMangaDetails(mangaId: string): Promise<MangaDetails> {
+		try {
+			const path = mangaId.startsWith('/') ? mangaId : `/${mangaId}`;
+			const html = await this.fetchHtml(path);
+
+			// JSON-LD for meta
+			const ld = this.jsonLd(html) as {
+				name?: string;
+				description?: string;
+				image?: string;
+				author?: { name?: string };
+				genre?: Array<{ name?: string }>;
+			} | null;
+
+			// Chapter links from HTML: /komik/{slug}/kmapk/{n}
+			const chapters: Chapter[] = [];
+			const seen = new Set<number>();
+			for (const { body } of BaseSource.records(
+				html,
+				/<a\b[^>]*href="\/komik\/[^"]*\/kmapk\/\d+"[^>]*>/gi
+			)) {
+				const link = BaseSource.attr(BaseSource.tag(body, /<a\b[^>]*>/i), 'href');
+				const text = BaseSource.text(body);
+				if (!link) continue;
+				const m = link.match(/\/kmapk\/(\d+)$/);
+				const number = m ? parseInt(m[1], 10) : 0;
+				if (!number || seen.has(number)) continue;
+				seen.add(number);
+				chapters.push({
+					id: this.toChapterId(link),
+					title: text || `Chapter ${number}`,
+					number,
+					date: ''
+				});
+			}
+			chapters.sort((a, b) => b.number - a.number);
+
+			const slug = path.replace(/^\/komik\//, '').replace(/\/+$/g, '');
+			return {
+				id: path,
+				sourceId: this.id,
+				title: ld?.name || slug,
+				cover: ld?.image || `https://s1.cdn-guard.com/komikapk2-cover/${slug}.webp`,
+				description: ld?.description || '',
+				authors: ld?.author?.name ? [ld.author.name] : [],
+				status: 'Ongoing',
+				genres: (ld?.genre || []).map((g) => g.name).filter((g): g is string => !!g),
+				chapters
+			};
+		} catch (e) {
+			console.error('[Komikapk] getMangaDetails failed:', e);
+			const slug = mangaId.replace(/^\/komik\//, '').replace(/\/+$/g, '');
+			return {
+				id: mangaId,
+				sourceId: this.id,
+				title: slug,
+				cover: `https://s1.cdn-guard.com/komikapk2-cover/${slug}.webp`,
+				description: '',
+				authors: [],
+				status: 'Ongoing',
+				genres: [],
+				chapters: []
+			};
+		}
+	}
+
+	async getChapterPages(chapterId: string): Promise<string[]> {
+		try {
+			const html = await this.fetchHtml(chapterId);
+			const pages: string[] = [];
+			for (const tag of BaseSource.tags(
+				html,
+				/<img\b[^>]*src="https:\/\/s1\.cdn-guard\.com\/komikapk2-chapter\/[^"]*"[^>]*>/gi
+			)) {
+				const src = BaseSource.attr(tag, 'src');
+				if (src && !pages.includes(src)) pages.push(src);
+			}
+			return pages;
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e);
+			if (msg.includes('404')) return [];
+			console.error('[Komikapk] getChapterPages failed:', e);
+			return [];
+		}
+	}
+}

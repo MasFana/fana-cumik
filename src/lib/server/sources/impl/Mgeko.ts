@@ -163,16 +163,16 @@ export class MgekoSource extends BaseSource {
 
 	async getMangaDetails(mangaId: string): Promise<MangaDetails> {
 		const path = this.seriesPath(mangaId);
-		const html = await this.fetchHtml(this.url(path));
-
-		// The info page list is cut at 50 rows; the all-chapters page is not.
-		let source = html;
-		try {
-			source = await this.fetchHtml(this.url(`${path}/all-chapters`));
-		} catch (e) {
-			console.error('[Mgeko] all-chapters failed, using the info page list:', e);
-		}
-		const chapters = this.chapters(source);
+		// The two pages are independent, so both go out at once. The info page list is cut at
+		// 50 rows, so it is only the fallback when the all-chapters page fails.
+		const [html, all] = await Promise.all([
+			this.fetchHtml(this.url(path)),
+			this.fetchHtml(this.url(`${path}/all-chapters`)).catch((e) => {
+				console.error('[Mgeko] all-chapters failed, using the info page list:', e);
+				return null;
+			})
+		]);
+		const chapters = this.chapters(all ?? html);
 
 		const authors: string[] = [];
 		for (const { body } of BaseSource.records(

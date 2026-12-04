@@ -15,7 +15,7 @@ export abstract class BaseSource implements IMangaSource {
 	 */
 	protected headers: Record<string, string> = {
 		'User-Agent':
-			'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+			'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36',
 		Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
 		'Accept-Language': 'en-US,en;q=0.5'
 	};
@@ -26,20 +26,7 @@ export abstract class BaseSource implements IMangaSource {
 	 * @returns HTML string
 	 */
 	protected async fetchHtml(path: string): Promise<string> {
-		const url = path.startsWith('http') ? path : `${this.baseUrl}${path}`;
-
-		const response = await fetch(url, {
-			headers: {
-				...this.headers,
-				Referer: this.baseUrl
-			}
-		});
-
-		if (!response.ok) {
-			throw new Error(`Failed to fetch ${url}: ${response.status} ${response.statusText}`);
-		}
-
-		return await response.text();
+		return this.fetchText(path, this.headers);
 	}
 
 	/**
@@ -48,21 +35,44 @@ export abstract class BaseSource implements IMangaSource {
 	 * @returns Parsed JSON
 	 */
 	protected async fetchJson<T>(path: string): Promise<T> {
+		const text = await this.fetchText(path, { ...this.headers, Accept: 'application/json' });
+		return JSON.parse(text) as T;
+	}
+
+	/**
+	 * One request per URL and Accept: callers asking for the same page at the same moment
+	 * share the response instead of hitting the site twice. The key goes on settle, so a
+	 * failure is never memoised.
+	 */
+	private static inflight = new Map<string, Promise<string>>();
+
+	private fetchText(path: string, headers: Record<string, string>): Promise<string> {
 		const url = path.startsWith('http') ? path : `${this.baseUrl}${path}`;
+		const key = `${url}|${headers.Accept ?? ''}`;
+		const running = BaseSource.inflight.get(key);
+		if (running) return running;
 
-		const response = await fetch(url, {
-			headers: {
-				...this.headers,
-				Referer: this.baseUrl,
-				Accept: 'application/json'
+		const text = (async () => {
+			const response = await fetch(url, {
+				headers: {
+					...headers,
+					Referer: this.baseUrl
+				},
+				signal: AbortSignal.timeout(15000)
+			});
+
+			if (!response.ok) {
+				throw new Error(`Failed to fetch ${url}: ${response.status} ${response.statusText}`);
 			}
+
+			return await response.text();
+		})();
+
+		const tracked = text.finally(() => {
+			BaseSource.inflight.delete(key);
 		});
-
-		if (!response.ok) {
-			throw new Error(`Failed to fetch ${url}: ${response.status} ${response.statusText}`);
-		}
-
-		return await response.json();
+		BaseSource.inflight.set(key, tracked);
+		return tracked;
 	}
 
 	// --- small HTML readers -------------------------------------------------
