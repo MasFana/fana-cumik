@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { History, Trash2, BookOpen, Clock, ChevronRight } from 'lucide-svelte';
+	import { History, Trash2, Clock, ChevronRight } from 'lucide-svelte';
 	import {
 		getHistory,
 		clearHistory,
@@ -70,7 +70,7 @@
 		</div>
 	{:else}
 		<div class="space-y-2">
-			{#each history as entry}
+			{#each history as entry (entry.mangaId)}
 				<div
 					class="group flex items-center gap-3 rounded-xl border border-zinc-800/50 bg-zinc-900/50 p-2.5 sm:gap-4 sm:p-3"
 				>

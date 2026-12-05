@@ -104,7 +104,9 @@ export class KomikapkSource extends BaseSource {
 
 	async getMangaDetails(mangaId: string): Promise<MangaDetails> {
 		try {
-			const path = mangaId.startsWith('/') ? mangaId : `/${mangaId}`;
+			// A chapter link reaches here as the manga id: /komik/{slug}/kmapk/{n} carries the
+			// series in its first two segments, so the chapter part is dropped before the fetch.
+			const path = (mangaId.startsWith('/') ? mangaId : `/${mangaId}`).replace(/\/kmapk\/.*$/, '');
 			const html = await this.fetchHtml(path);
 
 			// JSON-LD for meta

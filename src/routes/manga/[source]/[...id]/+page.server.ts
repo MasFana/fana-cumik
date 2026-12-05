@@ -12,6 +12,8 @@ import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params, setHeaders }) => {
 	const { source, id } = params;
+	// No id at all (/manga/<source>): nothing to look up, so answer 404 instead of an empty page.
+	if (!id) throw error(404, { message: 'Not found' });
 
 	// The [...id] catch-all gives us the full path, reconstruct with leading slash
 	const mangaId = `/${id}`;

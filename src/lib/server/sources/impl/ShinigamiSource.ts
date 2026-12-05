@@ -108,7 +108,16 @@ export class ShinigamiSource extends BaseSource {
 	}
 
 	async getMangaDetails(mangaId: string): Promise<MangaDetails> {
-		const id = this.lastSegment(mangaId);
+		// A chapter link reaches here as the manga id, and a shinigami chapter path carries no
+		// series at all, so the chapter endpoint is asked which series it belongs to: the
+		// chapter list and the prev/next links both start from the series.
+		let id = this.lastSegment(mangaId);
+		if (mangaId.startsWith('/chapter/')) {
+			const detail = await this.fetchJson<{ data?: { manga_id?: string } }>(
+				`/chapter/detail/${id}`
+			).catch(() => null);
+			id = detail?.data?.manga_id || id;
+		}
 		const empty: MangaDetails = {
 			id,
 			sourceId: this.id,

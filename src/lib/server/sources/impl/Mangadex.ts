@@ -58,8 +58,10 @@ export class MangadexSource extends BaseSource {
 	name = 'MangaDex';
 	baseUrl = 'https://api.mangadex.org';
 
+	// MangaDex blocks browser UAs from datacenter IPs and sends a bot challenge page (HTTP 200,
+	// HTML); their API policy asks for a UA that identifies the app.
 	protected override headers: Record<string, string> = {
-		'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36',
+		'User-Agent': 'FanaCumik/1.0 (+https://fmo.qzz.io)',
 		Accept: 'application/json'
 	};
 

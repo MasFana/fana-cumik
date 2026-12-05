@@ -68,7 +68,10 @@ export class OmegaSource extends BaseSource {
 	};
 
 	private cleanSlug(id: string): string {
-		return id.replace(/^\/series\//, '').replace(/\/$/, '').trim();
+		return id
+			.replace(/^\/series\//, '')
+			.replace(/\/$/, '')
+			.trim();
 	}
 
 	/** Omega descriptions arrive as HTML for some series — strip tags/entities. */
@@ -89,7 +92,7 @@ export class OmegaSource extends BaseSource {
 			.replace(/&hellip;/gi, '…')
 			.replace(/&mdash;/gi, '—')
 			.replace(/&ndash;/gi, '–')
-			.replace(/[ 	]+/g, ' ')
+			.replace(/[ \t]+/g, ' ')
 			.replace(/\n{3,}/g, '\n\n')
 			.trim();
 	}
@@ -116,7 +119,9 @@ export class OmegaSource extends BaseSource {
 
 	async searchManga(query: string): Promise<Manga[]> {
 		try {
-			const url = `/query?query=${encodeURIComponent(query)}&page=1`;
+			// The API ignores `query` and returns the newest series for it; the site's own
+			// search box sends `query_string` (seen in its page chunk), which does filter.
+			const url = `/query?adult=true&query_string=${encodeURIComponent(query)}&page=1`;
 			const data = await this.fetchJson<OmegaQueryResponse>(url);
 			return (data.data || []).map((item) => this.toManga(item));
 		} catch (e) {

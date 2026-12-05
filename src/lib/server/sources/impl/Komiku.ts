@@ -240,12 +240,15 @@ export class KomikuSource extends BaseSource {
 		};
 	}
 
-	/** Chapter images from a reader region, minus ads (the old selector's filter). */
+	/**
+	 * Chapter images from a reader region. `/asset/img/` are the site's own banner and
+	 * adverts, which sit inside the reader but are not pages, so they are dropped.
+	 */
 	private readerImages(region: string): string[] {
 		const images: string[] = [];
 		for (const tag of BaseSource.tags(region, /<img\b[^>]*>/gi)) {
 			const src = BaseSource.attr(tag, 'src') || BaseSource.attr(tag, 'data-src');
-			if (src && !src.includes('komiku-promosi') && !src.endsWith('.gif')) {
+			if (src && !src.includes('/asset/img/') && !src.endsWith('.gif')) {
 				images.push(src.startsWith('http') ? src : `https:${src}`);
 			}
 		}

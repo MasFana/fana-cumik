@@ -38,7 +38,10 @@ interface KomikcastChapterApiResponse {
  * Indonesian manga/manhwa/manhua site.
  * - Listing & Search: JSON-LD CollectionPage/ItemList in page HTML.
  * - Details: JSON-LD BookSeries + chapter API /api/v1/series/{slug}/chapters.
- * - Chapter pages: server-rendered HTML with <img src="https://komikcast.top/kc-img/...">.
+ * - Chapter pages: server-rendered HTML with <img src> on the page host
+ *   img.klikcdn.com (where the site moved its chapter images) or the older
+ *   komikcast.top/kc-img. The cover (komikcast.top/storage/posters) and the logo
+ *   (/assets/) sit on neither, so the src match alone keeps them out.
  * - Image host: komikcast.top/kc-img (no Referer needed, referrerpolicy=no-referrer).
  */
 export class KomikcastSource extends BaseSource {
@@ -194,8 +197,28 @@ export class KomikcastSource extends BaseSource {
 		}
 		return all;
 	}
+	/** Series path from a chapter page's breadcrumb (item 2: home, series, chapter). */
+	private async seriesOfChapter(path: string): Promise<string | null> {
+		try {
+			const crumbs = this.extractJsonLd<{ itemListElement?: { item?: string }[] }>(
+				await this.fetchHtml(path),
+				'BreadcrumbList'
+			);
+			const series = crumbs?.itemListElement?.[1]?.item;
+			const resolved = series ? this.toPath(series) : '';
+			return resolved && resolved !== path ? resolved : null;
+		} catch (e) {
+			console.error('[Komikcast] seriesOfChapter failed:', e);
+			return null;
+		}
+	}
 	async getMangaDetails(mangaId: string): Promise<MangaDetails> {
-		const path = mangaId.startsWith('/') ? mangaId : `/${mangaId}`;
+		let path = mangaId.startsWith('/') ? mangaId : `/${mangaId}`;
+		// A chapter link reaches here as the manga id: the reader keeps the whole chapter path
+		// (/one-piece-chapter-1-bahasa-indonesia) for the manga. Every chapter slug carries
+		// "-chapter-", and the chapter page's breadcrumb names its series, which is what the
+		// chapter list and the prev/next links need.
+		if (/-chapter-/.test(path)) path = (await this.seriesOfChapter(path)) || path;
 		const slug = this.getMangaSlug(path);
 
 		try {
@@ -301,10 +324,11 @@ export class KomikcastSource extends BaseSource {
 			const html = await this.fetchHtml(path);
 			const images: string[] = [];
 
-			// Chapter images are <img src="https://komikcast.top/kc-img/..."> in the reader area
+			// Chapter images in the reader area: the current img.klikcdn.com host, or the
+			// older komikcast.top/kc-img. The src repeats a few times per page.
 			for (const tag of BaseSource.tags(
 				html,
-				/<img\b[^>]*src="https:\/\/komikcast\.top\/kc-img\/[^"]*"[^>]*>/gi
+				/<img\b[^>]*src="https:\/\/(?:img\.klikcdn\.com|komikcast\.top\/kc-img)\/[^"]*"[^>]*>/gi
 			)) {
 				const src = BaseSource.attr(tag, 'src');
 				if (src && !images.includes(src)) images.push(src);

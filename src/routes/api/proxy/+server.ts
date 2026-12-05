@@ -20,6 +20,7 @@ const ALLOWED_HOSTS = [
 	'asurascans.com', // asura covers
 	'komiku.org', // komiku thumbnails + chapter pages
 	'komikcast.top', // komikcast covers + chapter pages
+	'img.klikcdn.com', // komikcast chapter pages (moved off kc-img)
 	'komikkita.net', // komikkita covers
 	'komikkita1.b-cdn.net', // komikkita chapter pages
 	'komiku.to', // komiku thumbnails
@@ -42,6 +43,10 @@ const ALLOWED_HOSTS = [
 	'ss.menjadimanusiaikan.asia', // komikindo chapter pages (rotating host)
 	'ss.rasainginberak.asia', // komikindo chapter pages (rotating host)
 	'cdn.shinigami.gg', // shinigami covers + chapter pages
+	// komikindo rotating chapter-image hosts on the /data/ scheme (see KomikindoSource)
+	'indocontentaising.lol',
+	'aicontentwow.lol',
+	'contentkerewnrorai.lat',
 	'nhentai.net' // nhentai i*/t* cover and page servers
 ];
 
@@ -71,6 +76,9 @@ export const GET: RequestHandler = async ({ url }) => {
 		}
 		if (!isHostAllowed(parsedUrl.hostname)) {
 			return new Response('Host not allowed', { status: 403 });
+		}
+		if (parsedUrl.protocol !== 'https:') {
+			return new Response('Only https is allowed', { status: 403 });
 		}
 
 		// Determine referer and user-agent based on source or target URL
@@ -108,6 +116,11 @@ export const GET: RequestHandler = async ({ url }) => {
 				Accept: 'image/webp,image/apng,image/*,*/*;q=0.8'
 			}
 		});
+
+		// The origin may redirect; check the host the response came from, not just the request.
+		if (!isHostAllowed(new URL(imageResponse.url).hostname)) {
+			return new Response('Host not allowed', { status: 403 });
+		}
 
 		// Fallback for MangaDex Network node failure (e.g. 404, 500, network error)
 		if (!imageResponse.ok && isMangadex && decodedUrl.includes('.mangadex.network/')) {

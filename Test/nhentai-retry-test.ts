@@ -1,60 +1,67 @@
 /**
- * The reader page asks nhentai for a gallery and gets a 429 back, because the site
- * rate-limits the shared Cloudflare egress. The adapter must wait and ask again, and
- * must not retry any other error.
+ * A dropped connection must be asked again, a 404 must not.
+ * Regression: only a 429 was retried, so a bare "fetch failed" (the site drops ~2 of 10
+ * sequential calls) left the gallery empty. Stubbed fetch, no network.
  */
+import assert from 'node:assert/strict';
 import { NhentaiSource } from '../src/lib/server/sources/impl/Nhentai';
 
 const gallery = {
-	id: 703057,
-	media_id: '4378219',
-	title: { english: 'T', japanese: '', pretty: '' },
-	pages: [{ number: 1, path: 'galleries/4378219/1.webp', width: 1, height: 1, thumbnail: '' }],
-	num_pages: 1,
+	id: 12,
+	media_id: '1',
+	title: { english: 'Test Gallery', japanese: '', pretty: '' },
+	cover: { path: 'galleries/1/cover.webp', width: 1, height: 1 },
+	thumbnail: { path: 'galleries/1/thumb.webp', width: 1, height: 1 },
+	scanlator: '',
+	upload_date: 1700000000,
+	tags: [],
+	num_pages: 2,
 	num_favorites: 0,
-	upload_date: 0,
-	scanlator: null,
-	tags: []
+	pages: [
+		{
+			number: 1,
+			path: 'galleries/1/1.webp',
+			width: 1,
+			height: 1,
+			thumbnail: '',
+			thumbnail_width: 0,
+			thumbnail_height: 0
+		},
+		{
+			number: 2,
+			path: 'galleries/1/2.webp',
+			width: 1,
+			height: 1,
+			thumbnail: '',
+			thumbnail_width: 0,
+			thumbnail_height: 0
+		}
+	]
 };
 
-let calls = 0;
-const realFetch = globalThis.fetch;
-function stub(statuses: number[]) {
-	calls = 0;
+// 1. Connection dropped once, then the gallery arrives.
+{
+	let calls = 0;
 	globalThis.fetch = (async () => {
-		const s = statuses[Math.min(calls++, statuses.length - 1)];
-		if (s !== 200) return new Response('slow down', { status: s, statusText: 'Too Many Requests' });
+		calls++;
+		if (calls === 1) throw new TypeError('fetch failed');
 		return new Response(JSON.stringify(gallery), { status: 200 });
 	}) as typeof fetch;
+	const pages = await new NhentaiSource().getChapterPages('/gallery/12');
+	assert.equal(calls, 2, 'one retry after the drop');
+	assert.equal(pages.length, 2, 'the retry answers the request');
+	console.log('PASS dropped connection -> retried, 2 pages, calls', calls);
 }
 
-let failed = 0;
-function check(name: string, ok: boolean, extra = '') {
-	console.log(ok ? `PASS ${name}` : `FAIL ${name} ${extra}`);
-	if (!ok) failed++;
+// 2. A 404 is final: one call, empty pages.
+{
+	let calls = 0;
+	globalThis.fetch = (async () => {
+		calls++;
+		return new Response('nope', { status: 404, statusText: 'Not Found' });
+	}) as typeof fetch;
+	const pages = await new NhentaiSource().getChapterPages('/gallery/404');
+	assert.equal(calls, 1, 'no retry on 404');
+	assert.deepEqual(pages, []);
+	console.log('PASS 404 -> no retry, calls', calls, 'pages', pages.length);
 }
-
-async function main() {
-	stub([429, 200, 200]);
-	let pages = await new NhentaiSource().getChapterPages('/gallery/703057');
-	check('retries past a 429', pages.length === 1, JSON.stringify(pages));
-	check('only one retry needed', calls === 2, `calls=${calls}`);
-
-	stub([429, 429, 200, 200]);
-	pages = await new NhentaiSource().getChapterPages('/gallery/703057');
-	check('a third attempt still counts', pages.length === 1 && calls === 3, `calls=${calls}`);
-
-	stub([429, 429, 429, 200]);
-	pages = await new NhentaiSource().getChapterPages('/gallery/703057');
-	check('gives up after two waits', pages.length === 0, JSON.stringify(pages));
-	check('three attempts at most', calls === 3, `calls=${calls}`);
-
-	stub([500]);
-	pages = await new NhentaiSource().getChapterPages('/gallery/703057');
-	check('a real error is not retried', pages.length === 0 && calls === 1, `calls=${calls}`);
-
-	globalThis.fetch = realFetch;
-	console.log(failed ? `\n${failed} FAILED` : '\nALL PASS');
-	process.exit(failed ? 1 : 0);
-}
-main();

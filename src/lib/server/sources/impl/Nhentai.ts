@@ -83,12 +83,14 @@ export class NhentaiSource extends BaseSource {
 	};
 
 	/**
-	 * nhentai throttles by client IP and the Cloudflare egress is shared, so a 429 is common.
-	 * Ask again twice, and hold the answer at the edge for a few minutes: a gallery does not
-	 * change, and every cached read is one request the site never sees.
+	 * nhentai throttles by client IP and the Cloudflare egress is shared, so a refused
+	 * request is normal: bursts meet 429 after 5 calls, and 2 of 10 sequential calls were
+	 * dropped with no reply at all (ECONNRESET). Ask again twice, and hold the answer at
+	 * the edge for a few minutes: a gallery does not change, and every cached read is one
+	 * request the site never sees.
 	 */
 	private async api<T>(path: string): Promise<T> {
-		const waits = [1500, 5000];
+		const waits = [1500, 5000, 12000];
 		const cache = (globalThis as { caches?: { default?: Cache } }).caches?.default;
 		const key = new Request(`${this.baseUrl}${path}`);
 		const hit = await cache?.match(key);
@@ -105,7 +107,10 @@ export class NhentaiSource extends BaseSource {
 					);
 				return data;
 			} catch (e) {
-				if (attempt >= waits.length || !/429/.test((e as Error).message)) throw e;
+				// Only a status the site answered with is final. A dropped connection throws a
+				// bare "fetch failed", and 429/5xx ask for the same request again.
+				const status = Number(/(?:^|:\s)(\d{3})\s/.exec((e as Error).message)?.[1] ?? 0);
+				if (attempt >= waits.length || (status > 0 && status < 500 && status !== 429)) throw e;
 				await new Promise((r) => setTimeout(r, waits[attempt]));
 			}
 		}

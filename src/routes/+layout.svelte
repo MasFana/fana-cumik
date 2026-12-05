@@ -2,7 +2,6 @@
 	import './layout.css';
 	import favicon from '$lib/assets/favicon.ico';
 	import { BookOpen, Home, Library, History } from 'lucide-svelte';
-	import { getHistory } from '$lib/stores/history';
 	import { page, navigating } from '$app/stores';
 
 	let { children } = $props();

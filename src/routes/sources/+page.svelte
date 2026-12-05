@@ -22,7 +22,7 @@
 	<p class="mb-6 text-sm text-zinc-500">Available manga sources</p>
 
 	<div class="space-y-3">
-		{#each data.sources as source}
+		{#each data.sources as source (source.id)}
 			<a
 				href="/?source={source.id}"
 				class="group flex items-center gap-4 rounded-xl border border-zinc-800/50 bg-zinc-900/50 p-4 transition-all hover:border-[var(--color-primary)]/30"

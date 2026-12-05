@@ -51,6 +51,9 @@ export class WeebcentralSource extends BaseSource {
 
 	private static readonly SERIES_PATH = /^\/series\/[^/]+\/[^/]+$/;
 	private static readonly CHAPTER_PATH = /^\/chapters\/[^/]+$/;
+	// A bad path answers with the site's 400 page and a throttled one with its 404 page,
+	// both with status 200, so only the body says which page we really got.
+	private static readonly ERROR_PAGE = /<title>(?:400|404) \|/;
 
 	/** Series path of the first back-link in a chapter page (its own series). */
 	private seriesPath(html: string): string {
@@ -73,7 +76,9 @@ export class WeebcentralSource extends BaseSource {
 		try {
 			const full = await this.fetchHtml(`/series/${id}/full-chapter-list`);
 			if (/<time[^>]*datetime=/.test(full)) return full;
-		} catch {}
+		} catch {
+			// The fragment throttles to a /404 page; chapter-select below carries the list.
+		}
 		if (!seed) return '';
 		try {
 			return await this.fetchHtml(
@@ -178,7 +183,9 @@ export class WeebcentralSource extends BaseSource {
 				// land in the anchor text; the chapter name is the part before them.
 				BaseSource.text(BaseSource.inner(body, 'a')).replace(/Last Read[\s\S]*$/i, '')
 			);
-			const numMatch = text.match(/chapter\s*([\d.]+)/i);
+			// Manhwa/manhua series label their rows "Episode N", so a chapter-only
+			// pattern left every number at 0 for them.
+			const numMatch = text.match(/(?:chapter|episode)\s*([\d.]+)/i);
 			const number = numMatch ? parseFloat(numMatch[1]) : 0;
 			// The row wrapper opens right before the anchor and holds the release time,
 			// as <time datetime> or in its x-data checkNewChapter() call.
@@ -201,6 +208,8 @@ export class WeebcentralSource extends BaseSource {
 			path = this.seriesPath(await this.fetchHtml(path)) || path;
 		}
 		const html = await this.fetchHtml(path);
+		if (WeebcentralSource.ERROR_PAGE.test(html))
+			throw new Error(`WeebCentral served an error page for ${path}`);
 
 		// Chapters: seed from an inline chapter link, then expand via chapter-select.
 		const seed = html.match(/href="[^"]*\/chapters\/([^"/]+)"/i)?.[1] || '';

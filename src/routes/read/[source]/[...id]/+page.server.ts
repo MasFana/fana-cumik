@@ -14,6 +14,8 @@ import debug from '$lib/utils/debug';
 
 export const load: PageServerLoad = async ({ params, setHeaders }) => {
 	const { source, id } = params;
+	// No id at all (/read/<source>): no chapter to read, so answer 404 instead of an empty page.
+	if (!id) throw error(404, { message: 'Not found' });
 
 	// The [...id] catch-all gives us the full path as an array, reconstruct with slashes
 	const chapterId = `/${Array.isArray(id) ? id.join('/') : id}`;

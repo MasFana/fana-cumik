@@ -19,6 +19,18 @@ export class AsuraSource extends BaseSource {
 		return (s || '').replace(/\s+/g, ' ').trim();
 	}
 
+	/**
+	 * The site prints three kinds of chapter date: "16 hours ago", "last week" and
+	 * "May 10, 2025". The app reads one label out of the first kind and out of a plain
+	 * date, so the two shapes it cannot read are rewritten here: "last week" as relative
+	 * text and a written date as an ISO date.
+	 */
+	private chapterDate(raw: string): string {
+		if (/^last week$/i.test(raw)) return '1 week ago';
+		const time = Date.parse(raw);
+		return Number.isNaN(time) ? raw : new Date(time).toISOString().slice(0, 10);
+	}
+
 	private firstImg(html: string): string {
 		return BaseSource.attr(BaseSource.tag(html, /<img\b[^>]*>/i), 'src');
 	}
@@ -245,7 +257,7 @@ export class AsuraSource extends BaseSource {
 				id: cleanLink,
 				title: chapterTitle || (number ? `Chapter ${number}` : 'Chapter'),
 				number,
-				date: chapterDate
+				date: this.chapterDate(chapterDate)
 			});
 		}
 

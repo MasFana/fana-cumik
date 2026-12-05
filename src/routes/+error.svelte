@@ -27,7 +27,7 @@
 					d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
 				/>
 			</svg>
-			<h1 class="mb-2 text-3xl font-bold text-white">Chapter Not Found</h1>
+			<h1 class="mb-2 text-3xl font-bold text-white">Not Found</h1>
 			<p class="mb-6 text-zinc-400">
 				{message || "The chapter you're looking for doesn't exist or has been removed."}
 			</p>

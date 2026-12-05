@@ -9,6 +9,7 @@
  * Worker, because this host is blocked by some sites.
  */
 import { getAllSources } from '../src/lib/server/sources';
+import { ago } from '../src/lib/server/chapter-date';
 
 const RELAY = 'https://cloudflare-relay.fanaapi425.workers.dev';
 const realFetch = globalThis.fetch;
@@ -34,7 +35,8 @@ globalThis.fetch = (async (input: any, init: any = {}) => {
 	return viaRelay;
 }) as typeof fetch;
 
-const LEAK = /\\(?:[sSdDwWb]|\/|u00|n|t)|<[a-z/!][^>]{0,80}>|&(?:[a-z]{2,8}|#\d{2,5});|\bu(?:0026|003c)|\bundefined\b|\bnull\b/;
+const LEAK =
+	/\\(?:[sSdDwWb]|\/|u00|n|t)|<[a-z/!][^>]{0,80}>|&(?:[a-z]{2,8}|#\d{2,5});|\bu(?:0026|003c)|\bundefined\b|\bnull\b/;
 const QUERY: Record<string, string> = {
 	asura: 'solo',
 	elftoon: 'solo',
@@ -44,7 +46,7 @@ const QUERY: Record<string, string> = {
 	mangadex: 'solo',
 	mgeko: 'solo',
 	vortex: 'solo',
-	omega: 'solo',
+	omega: 'milf',
 	komikapk: 'magic',
 	komikcast: 'isekai',
 	shinigami: 'demonic',
@@ -108,7 +110,9 @@ async function audit(id: string, source: any) {
 			ids.add(c.id);
 			leak(`${id} chapter.title`, c.title);
 			if (!Number.isFinite(c.number)) bad.push(`${id}: chapter number not a number: ${c.number}`);
-			if (c.date && Number.isNaN(Date.parse(c.date))) warn.push(`${id}: unparsed-date ${c.date}`);
+			// A source may print a relative label ("17 hours ago"); ago() passes text it cannot
+			// read straight through, so an unchanged label is the only real parse failure.
+			if (c.date && ago(c.date) === c.date) warn.push(`${id}: unparsed-date ${c.date}`);
 			if (!c.date) warn.push(`${id}: chapter without date`);
 		}
 		const numbers = chapters.map((c) => c.number).filter((n) => n > 0);
@@ -121,6 +125,12 @@ async function audit(id: string, source: any) {
 		}
 
 		const chapter = chapters[chapters.length - 1];
+		if (!chapter) {
+			bad.push(`${id}: 0 chapters for ${pick.id}`);
+			line.push(`ms=${Date.now() - t0}`);
+			console.log(`${id.padEnd(12)} ${line.join(' ')}`);
+			return;
+		}
 		const pages = (await source.getChapterPages(chapter.id)) || [];
 		line.push(`pages=${pages.length}`);
 		if (!pages.length) bad.push(`${id}: 0 pages for ${chapter.id}`);

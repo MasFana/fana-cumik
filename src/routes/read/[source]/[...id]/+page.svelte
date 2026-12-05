@@ -492,6 +492,7 @@
 	title={`${mangaInfo?.title || 'Manga'} ${currentChapter?.title || 'Chapter'} | FanaCumik`}
 	description={`Read ${mangaInfo?.title || 'manga'} ${currentChapter?.title || ''} online, free and without an account.`}
 	type="article"
+	image={pages?.[0] || mangaInfo?.cover || ''}
 	canonical={$page.url.pathname}
 />
 

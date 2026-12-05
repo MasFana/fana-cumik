@@ -80,8 +80,25 @@ export class KomikindoSource extends BaseSource {
 	}
 
 	async getMangaDetails(mangaId: string): Promise<MangaDetails> {
-		const path = this.normalizeLink(mangaId);
-		const html = await this.fetchHtml(path);
+		let path = this.normalizeLink(mangaId);
+		let html = await this.fetchHtml(path);
+
+		// A chapter path ("/slug-chapter-3/") answers 200, but that page carries a
+		// chapter-suffixed title and only the newest chapters. Its "Daftar Chapter" link
+		// points at the series, so follow it to get the real id and the full list.
+		if (/-chapter-\d/.test(path)) {
+			const navig = BaseSource.tag(
+				html,
+				/<div\b[^>]*\bclass="[^"]*\bnavig\b[^"]*"[^>]*>[\s\S]*?<\/div>/i
+			);
+			const series = this.normalizeLink(
+				BaseSource.attr(BaseSource.tag(navig, /<a\b[^>]*href="[^"]*\/komik\/[^"]*"/i), 'href')
+			);
+			if (series && series !== path) {
+				path = series;
+				html = await this.fetchHtml(path);
+			}
+		}
 
 		// Title: h1.entry-title > "Komik <title>"
 		const h1 = BaseSource.tag(
@@ -213,8 +230,9 @@ export class KomikindoSource extends BaseSource {
 			if (!src) continue;
 			// Filter out ads, avatars, icons — keep only chapter images on CDN domains.
 			// The CDN names the file behind a query string ("...jpeg?mi_revision=2"), and
-			// the markup escapes the "&" as "&#038;".
-			if (src.includes('/media/') && /\.(?:jpe?g|png|webp|gif)(?:[?#]|$)/i.test(src)) {
+			// the markup escapes the "&" as "&#038;". Two path schemes are in use:
+			// `/media/<series>/<chapter>/...` and `/data/<series>/<chapter>/<hash>/...`.
+			if (/\/(?:media|data)\//.test(src) && /\.(?:jpe?g|png|webp|gif)(?:[?#]|$)/i.test(src)) {
 				images.push(BaseSource.decode(src));
 			}
 		}

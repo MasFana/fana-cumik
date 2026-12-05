@@ -73,9 +73,13 @@ export class KomikkitaSource extends BaseSource {
 		};
 	}
 
-	private postToChapter(post: WPPost, categoryId: string): Chapter {
+	private postToChapter(post: WPPost, categoryId: string, seriesTitle = ''): Chapter {
 		// Extract chapter number from title or slug
-		const title = BaseSource.decode(post.title.rendered);
+		let title = BaseSource.decode(post.title.rendered);
+		// The site titles a post "<Series> Chapter <n>"; the series name is already the header.
+		if (seriesTitle && title.toLowerCase().startsWith(seriesTitle.toLowerCase())) {
+			title = title.slice(seriesTitle.length).trim();
+		}
 		let number = 0;
 		const numMatch =
 			title.match(/chapter\s*(\d+(?:\.\d+)?)/i) || post.slug.match(/-chapter-(\d+(?:\.\d+)?)/i);
@@ -89,13 +93,24 @@ export class KomikkitaSource extends BaseSource {
 		};
 	}
 
+	/**
+	 * Chapter pages from a chapter block. The page mixes them with theme art: the language
+	 * flags and logo at the top, the loading spinner at the bottom, and resized card
+	 * thumbnails further down. Only uploads images without a `?resize=` query are pages.
+	 */
 	private extractImagesFromContent(content: string): string[] {
 		const images: string[] = [];
 		for (const tag of BaseSource.tags(content, /<img\b[^>]*>/gi)) {
 			const src = BaseSource.attr(tag, 'src') || BaseSource.attr(tag, 'data-src');
-			if (src && src.includes('komikkita1.b-cdn.net')) {
-				images.push(src.startsWith('http') ? src : `https:${src}`);
-			}
+			if (!src) continue;
+			if (
+				/resize=|komikkita\.png|manga_thumbnail|(?:jp|kr|cn)-\d+\.png|loading[-_]?\d*\.gif|lazyload|cropped-|discord|telegram|-icon|logo/i.test(
+					src
+				)
+			)
+				continue;
+			if (!/(?:komikkita1\.b-cdn\.net|\/wp-content\/uploads\/)/.test(src)) continue;
+			images.push(src.startsWith('http') ? src : `https:${src}`);
 		}
 		return images;
 	}
@@ -265,7 +280,7 @@ export class KomikkitaSource extends BaseSource {
 			// Fetch chapters via REST
 			const posts = await this.fetchAllPosts(categoryId);
 			for (const post of posts) {
-				chapters.push(this.postToChapter(post, categoryId));
+				chapters.push(this.postToChapter(post, categoryId, title));
 			}
 		} catch (e) {
 			console.error('[Komikkita] getMangaDetails chapters failed:', e);
@@ -274,7 +289,8 @@ export class KomikkitaSource extends BaseSource {
 		chapters.sort((a, b) => b.number - a.number);
 
 		return {
-			id: mangaId,
+			// Canonical series id: a chapter path may reach here, and only /category/<n> is the series.
+			id: `/category/${categoryId}`,
 			sourceId: this.id,
 			title,
 			cover,
@@ -297,9 +313,11 @@ export class KomikkitaSource extends BaseSource {
 		try {
 			// Fetch chapter HTML page
 			const html = await this.fetchHtml(postUrl);
-			// Extract images from the main content area
+			// The pages sit in the theme's reader block. Take it to the end of the page: the
+			// block nests divs, so a non-greedy close would cut before the first page.
 			const content =
-				BaseSource.tag(html, /<div\b[^>]*class="[^"]*entry-content[^"]*"[^>]*>[\s\S]*?<\/div>/i) ||
+				BaseSource.tag(html, /<div\b[^>]*\bid="readerarea"[^>]*>[\s\S]*$/i) ||
+				BaseSource.tag(html, /<div\b[^>]*class="[^"]*entry-content[^"]*"[^>]*>[\s\S]*$/i) ||
 				html;
 			const images = this.extractImagesFromContent(content);
 			if (images.length > 0) return images;
