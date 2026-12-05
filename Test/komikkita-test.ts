@@ -19,8 +19,8 @@ ok(l2.length > 5, `getLatestManga(2) -> ${l2.length} cards`);
 const l1ids = new Set(l1.map((m) => m.id));
 ok(!l2.some((m) => l1ids.has(m.id)), 'latest page1/page2 disjoint');
 ok(
-	l1.every((m) => /^\d+$/.test(m.id)),
-	'latest ids are category numbers'
+	l1.every((m) => /^\/category\/\d+$/.test(m.id)),
+	'latest ids are /category/<id>'
 );
 ok(
 	l1.every((m) => m.cover.startsWith('https://')),
@@ -49,8 +49,8 @@ ok(d.title === hit.title, `details title matches search: ${d.title}`);
 ok(d.cover.startsWith('https://'), `details cover: ${d.cover.slice(0, 80)}`);
 ok(d.chapters.length > 10, `details chapters: ${d.chapters.length}`);
 ok(
-	d.chapters.every((c) => c.id.startsWith(`/category/${hit.id}/`)),
-	`chapter ids are /category/${hit.id}/<post-slug>`
+	d.chapters.every((c) => c.id.startsWith(`${hit.id}/`)),
+	`chapter ids extend the series id ${hit.id}`
 );
 ok(
 	d.chapters.every((c, i, a) => i === 0 || a[i - 1].number >= c.number),

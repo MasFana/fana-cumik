@@ -118,18 +118,20 @@ export class KomikapkSource extends BaseSource {
 
 			// Chapter links from HTML: /komik/{slug}/kmapk/{n}. Read the anchor's own text:
 			// the rows between two links carry the site's menu, which is not a chapter title.
+			// The number can be decimal (52.1) or carry a suffix (179-end), and chapter 00 is
+			// number 0, so match the whole suffix and key the de-dupe on the link, not the number.
 			const chapters: Chapter[] = [];
-			const seen = new Set<number>();
+			const seen = new Set<string>();
 			for (const m of html.matchAll(
-				/<a\b[^>]*href="(\/komik\/[^"]*\/kmapk\/(\d+))"[^>]*>([\s\S]*?)<\/a>/gi
+				/<a\b[^>]*href="(\/komik\/[^"]*\/kmapk\/(\d+(?:\.\d+)?)(?:-[a-z]+)?)"[^>]*>([\s\S]*?)<\/a>/gi
 			)) {
-				const number = parseInt(m[2], 10);
-				if (!number || seen.has(number)) continue;
-				seen.add(number);
+				const id = this.toChapterId(m[1]);
+				if (seen.has(id)) continue;
+				seen.add(id);
 				chapters.push({
-					id: this.toChapterId(m[1]),
-					title: BaseSource.text(m[3]) || `Chapter ${number}`,
-					number,
+					id,
+					title: BaseSource.text(m[3]) || `Chapter ${m[2]}`,
+					number: parseFloat(m[2]),
 					date: ''
 				});
 			}

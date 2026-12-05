@@ -149,12 +149,14 @@ export class KomikkitaSource extends BaseSource {
 					.map((page) =>
 						this.fetchJson<WPPost[]>(
 							`${KomikkitaSource.WP_REST}/posts?categories=${categoryId}&per_page=100&page=${page}&orderby=date&order=desc&_fields=id,date,slug,title`
-						).catch(() => [])
+						).catch(() => null)
 					)
 			);
-			for (const rows of batch) posts.push(...rows);
+			for (const rows of batch) if (rows) posts.push(...rows);
 			// Past the last page the endpoint answers 400, and the last real page is short.
-			if (batch.some((rows) => rows.length < 100)) break;
+			// A page that failed is neither: only a page that answered stops the walk, so one
+			// bad response cannot drop every chapter behind it.
+			if (batch.some((rows) => rows && rows.length < 100)) break;
 		}
 		return posts;
 	}

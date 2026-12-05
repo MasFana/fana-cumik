@@ -177,16 +177,20 @@ export class KomikcastSource extends BaseSource {
 
 	/**
 	 * Every chapter of a series. The endpoint caps one page at 500 rows, so a longer
-	 * series needs the following pages too.
+	 * series needs the following pages too: follow `meta.last_page`, and stop on an empty
+	 * batch. There is no page cap of our own — martial-peak has 4660 chapters (10 pages) —
+	 * so 100 pages is only a runaway guard for an API that repeats rows forever.
 	 */
 	private async fetchChapters(slug: string): Promise<KomikcastChapterApiResponse['data']> {
 		const all: KomikcastChapterApiResponse['data'] = [];
-		for (let page = 1; page <= 4; page++) {
+		for (let page = 1; page <= 100; page++) {
 			const res = await this.fetchJson<KomikcastChapterApiResponse>(
 				`/api/v1/series/${encodeURIComponent(slug)}/chapters?order=desc&per_page=500&page=${page}`
 			);
-			all.push(...(res.data || []));
-			if (page >= (res.meta?.last_page ?? 1)) break;
+			const batch = res.data || [];
+			if (batch.length === 0) break;
+			all.push(...batch);
+			if (page >= (res.meta?.last_page ?? Infinity)) break;
 		}
 		return all;
 	}

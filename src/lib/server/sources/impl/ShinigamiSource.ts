@@ -65,7 +65,7 @@ export class ShinigamiSource extends BaseSource {
 
 	private static readonly PAGE_SIZE = 24;
 
-	private static readonly CHAPTER_PAGE_LIMIT = 100;
+	private static readonly CHAPTER_PAGE_LIMIT = 1000;
 
 	/** The listing and search share one item shape, so they share one mapper. */
 	private toManga(item: ShinigamiManga): Manga {
@@ -129,8 +129,9 @@ export class ShinigamiSource extends BaseSource {
 			const chapters: Chapter[] = [];
 			const seen = new Set<string>();
 			let cursor = '';
-			// 100 per call: the longest series here is near 1000 chapters, so this stops long
-			// before the guard. The guard only keeps a runaway cursor from looping forever.
+			// 1000 per call, the largest page the API accepts: Martial Peak alone is 3862
+			// chapters, and 100 per call used to stop at the guard and lose the rest. The
+			// guard still only keeps a runaway cursor from looping forever.
 			for (let guard = 0; guard < 20; guard++) {
 				const page = await this.fetchJson<ShinigamiChapterList>(
 					`/chapter/${id}/list?limit=${ShinigamiSource.CHAPTER_PAGE_LIMIT}&sort_by=chapter_number${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`
