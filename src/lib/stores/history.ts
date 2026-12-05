@@ -39,7 +39,10 @@ export function getHistory(): ReadingEntry[] {
 
 	try {
 		const data = localStorage.getItem(STORAGE_KEY);
-		return data ? JSON.parse(data) : [];
+		const parsed: unknown = data ? JSON.parse(data) : [];
+		// A non-array payload (older build, edited or truncated storage) used to crash
+		// getLastRead() and block every later save, so it reads as empty instead.
+		return Array.isArray(parsed) ? parsed : [];
 	} catch {
 		return [];
 	}
@@ -104,7 +107,11 @@ export function removeFromHistory(mangaId: string): void {
 /**
  * Save chapter specific progress (page index and scroll position)
  */
-export function saveChapterProgress(sourceId: string, chapterId: string, progress: Omit<ChapterProgress, 'timestamp'>): void {
+export function saveChapterProgress(
+	sourceId: string,
+	chapterId: string,
+	progress: Omit<ChapterProgress, 'timestamp'>
+): void {
 	if (!browser) return;
 	try {
 		const key = `${PROGRESS_KEY_PREFIX}${sourceId}_${chapterId}`;

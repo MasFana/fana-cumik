@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { PageData } from './$types';
-	import { BookOpen, User, Clock, Tag, ChevronRight, ArrowRight } from 'lucide-svelte';
+	import { BookOpen, User, Clock, Tag, ArrowRight } from 'lucide-svelte';
 	import { getLastRead } from '$lib/stores/history';
 	import { page } from '$app/stores';
 	import MangaCover from '$lib/components/MangaCover.svelte';
@@ -129,9 +129,6 @@
 								>{chapter.date}</span
 							>
 						{/if}
-						<ChevronRight
-							class="h-4 w-4 shrink-0 text-zinc-600 transition-colors group-hover:text-[var(--color-primary)]"
-						/>
 					</a>
 				{/each}
 			</div>
@@ -142,12 +139,31 @@
 </div>
 
 <style>
-	/* Tap feedback only — sizes come from Tailwind, so nothing here can break the layout. */
+	/* Tap feedback and the row chevron only — row sizes come from Tailwind, so nothing here
+	   can break the layout. */
 	a {
 		-webkit-tap-highlight-color: transparent;
 	}
 
 	.space-y-1 > a:active {
 		transform: scale(0.99);
+	}
+
+	/* Row chevron drawn in CSS: the lucide svg it replaces cost ~400 bytes on every row,
+	   so a 1000 chapter series carried ~400 KB of identical markup. Same 4x8px glyph,
+	   zinc-600 at rest, primary on hover. */
+	.space-y-1 > a::after {
+		content: '';
+		flex: none;
+		width: 0.35rem;
+		height: 0.35rem;
+		border-right: 1.5px solid oklch(44.2% 0.017 285.786);
+		border-bottom: 1.5px solid oklch(44.2% 0.017 285.786);
+		transform: rotate(-45deg);
+		transition: border-color 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+	}
+
+	.space-y-1 > a:hover::after {
+		border-color: var(--color-primary);
 	}
 </style>

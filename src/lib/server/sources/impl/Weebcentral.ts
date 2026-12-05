@@ -23,13 +23,15 @@ export class WeebcentralSource extends BaseSource {
 		'Accept-Language': 'en-US,en;q=0.5'
 	};
 
-	/** WeebCentral's CDN throttles bursts (307 -> /404), so space every request. */
-	private static lastAt = 0;
-	protected override async fetchHtml(path: string): Promise<string> {
+	/** WeebCentral's CDN throttles bursts of the paginated fragments (307 -> /404), so space
+	 * those. Full pages showed no throttle in 18 rapid requests, and the reader fetches its
+	 * images while the details chain runs, so they stay parallel. */
+	private static lastFragmentAt = 0;
+	private async fetchFragment(path: string): Promise<string> {
 		const gap = 1500;
-		const wait = WeebcentralSource.lastAt + gap - Date.now();
+		const wait = WeebcentralSource.lastFragmentAt + gap - Date.now();
 		if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-		WeebcentralSource.lastAt = Date.now();
+		WeebcentralSource.lastFragmentAt = Date.now();
 		return super.fetchHtml(path);
 	}
 
@@ -74,14 +76,14 @@ export class WeebcentralSource extends BaseSource {
 		const id = seriesPath.match(/\/series\/([^/]+)/)?.[1];
 		if (!id) return '';
 		try {
-			const full = await this.fetchHtml(`/series/${id}/full-chapter-list`);
+			const full = await this.fetchFragment(`/series/${id}/full-chapter-list`);
 			if (/<time[^>]*datetime=/.test(full)) return full;
 		} catch {
 			// The fragment throttles to a /404 page; chapter-select below carries the list.
 		}
 		if (!seed) return '';
 		try {
-			return await this.fetchHtml(
+			return await this.fetchFragment(
 				`/series/${id}/chapter-select?current_chapter=${encodeURIComponent(seed)}`
 			);
 		} catch {

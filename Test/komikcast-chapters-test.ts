@@ -73,11 +73,12 @@ async function chaptersFor(batches: number[], lastPage: number | null, total: nu
 	console.log('PASS no meta -> 640 chapters, stops on empty batch');
 }
 
-// 4. last_page too high for the data: empty batch still stops the loop.
+// 4. last_page too high for the data: empty batch still stops the list. The announced
+// range goes out as one parallel batch, so pages 3-5 are fetched before page 2 says stop.
 {
 	const { chapters, calls } = await chaptersFor([500, 0], 5, 500);
-	assert.equal(chapters.length, 500);
-	assert.deepEqual(calls, [1, 2]);
+	assert.equal(chapters.length, 500, 'no rows invented after the empty page');
+	assert.deepEqual(calls, [1, 2, 3, 4, 5], 'one batch of the announced range');
 	console.log('PASS empty batch wins over last_page=5');
 }
 

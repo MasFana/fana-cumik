@@ -64,16 +64,14 @@ export const GET: RequestHandler = async ({ url }) => {
 	}
 
 	try {
-		// Decode the URL if it's encoded
-		const decodedUrl = decodeURIComponent(targetUrl);
-
-		// Reject unparseable URLs and hosts outside the allowlist before fetching
+		// Decode and parse the URL together: a malformed percent-escape must answer 400, not 500.
 		let parsedUrl: URL;
 		try {
-			parsedUrl = new URL(decodedUrl);
+			parsedUrl = new URL(decodeURIComponent(targetUrl));
 		} catch {
 			return new Response('Invalid URL', { status: 400 });
 		}
+		const decodedUrl = parsedUrl.href;
 		if (!isHostAllowed(parsedUrl.hostname)) {
 			return new Response('Host not allowed', { status: 403 });
 		}
@@ -110,6 +108,7 @@ export const GET: RequestHandler = async ({ url }) => {
 
 		// Fetch the image from the original source
 		let imageResponse = await fetch(decodedUrl, {
+			signal: AbortSignal.timeout(15000),
 			headers: {
 				'User-Agent': userAgent,
 				Referer: referer,
@@ -118,7 +117,13 @@ export const GET: RequestHandler = async ({ url }) => {
 		});
 
 		// The origin may redirect; check the host the response came from, not just the request.
-		if (!isHostAllowed(new URL(imageResponse.url).hostname)) {
+		let finalHost = '';
+		try {
+			finalHost = new URL(imageResponse.url).hostname;
+		} catch {
+			// No usable response URL: the requested host was already checked above.
+		}
+		if (finalHost && !isHostAllowed(finalHost)) {
 			return new Response('Host not allowed', { status: 403 });
 		}
 
@@ -130,6 +135,7 @@ export const GET: RequestHandler = async ({ url }) => {
 			);
 			try {
 				const fbResponse = await fetch(fallbackUrl, {
+					signal: AbortSignal.timeout(15000),
 					headers: {
 						'User-Agent': userAgent,
 						Referer: referer,
@@ -150,10 +156,13 @@ export const GET: RequestHandler = async ({ url }) => {
 			});
 		}
 
-		// Get content type, default to JPEG if not provided, but reject
-		// anything the origin explicitly labels as non-image.
-		const contentType = imageResponse.headers.get('content-type') || 'image/jpeg';
-		if (!contentType.startsWith('image/')) {
+		// Serve raster images only. An origin that labels content image/svg+xml would
+		// otherwise run script on this origin when the URL is opened directly. The type
+		// often carries a parameter (image/jpeg; charset=binary), so read the bare type.
+		const contentType = (imageResponse.headers.get('content-type') || 'image/jpeg')
+			.split(';')[0]
+			.trim();
+		if (!/^image\/(?:jpe?g|png|gif|webp|avif|apng|bmp)$/i.test(contentType)) {
 			return new Response('Not an image', { status: 415 });
 		}
 
@@ -161,6 +170,7 @@ export const GET: RequestHandler = async ({ url }) => {
 		return new Response(imageResponse.body, {
 			headers: {
 				'Content-Type': contentType,
+				'X-Content-Type-Options': 'nosniff',
 				'Cache-Control': 'public, max-age=31536000, immutable',
 				'Access-Control-Allow-Origin': '*'
 			}

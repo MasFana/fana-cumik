@@ -34,9 +34,6 @@ export const load: PageServerLoad = async ({ params, setHeaders }) => {
 		return { manga: { ...manga, chapters }, source };
 	} catch (e) {
 		console.error(`Failed to fetch manga ${mangaId} from ${source}:`, e);
-		throw error(404, {
-			message: 'Manga not found',
-			...(e instanceof Error && { detail: e.message })
-		});
+		throw error(404, { message: 'Manga not found' });
 	}
 };

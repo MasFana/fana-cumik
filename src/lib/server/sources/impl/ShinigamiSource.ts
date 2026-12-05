@@ -119,7 +119,9 @@ export class ShinigamiSource extends BaseSource {
 			id = detail?.data?.manga_id || id;
 		}
 		const empty: MangaDetails = {
-			id,
+			// The canonical form: history and the series links glue the source onto this id,
+			// so a bare UUID would give /manga/shinigami<uuid>.
+			id: `/manga/${id}`,
 			sourceId: this.id,
 			title: id,
 			cover: '',

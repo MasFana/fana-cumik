@@ -36,7 +36,7 @@ interface WPPost {
  * - Categories = manga titles (x-wp-total: ~2000). REST /wp-json/wp/v2/categories.
  * - Chapters = posts. REST /wp-json/wp/v2/posts?categories={id}.
  * - Chapter content has <img> tags pointing to komikkita1.b-cdn.net.
- * - Covers from category archive HTML (wp.com image proxy) or REST thumbnail if present.
+ * - Covers: the series cover on the site's own series list, else the category archive.
  *
  * Parsing uses BaseSource helpers only: records, tag, tags, attr, text, inner, open, element, elementAt, decode.
  * No cheerio, no new deps, no JSON.parse for HTML.
@@ -116,26 +116,29 @@ export class KomikkitaSource extends BaseSource {
 	}
 
 	/**
-	 * The series cover on a category archive. The chapter cards carry it in a `<noscript>`
-	 * image with unquoted attributes, and the URL ends in a `?resize=` query. Skip the
-	 * site's own art (logo, icons, social links), which shares the same upload path.
+	 * The series cover on a category archive page: a `<noscript>` image with unquoted
+	 * attributes and a `?resize=` query. Skip the site's own art (logo, icons, social links),
+	 * which shares the same upload path.
 	 */
+	private coverFromArchive(html: string): string {
+		const re =
+			/(?:src|data-src)=["']?([^"'\s>]*(?:wp-content\/uploads|wp\.com\/komikkita\.net)[^"'\s>]*)/gi;
+		for (const m of html.matchAll(re)) {
+			const url = BaseSource.decode(m[1]);
+			if (!/\.(?:jpe?g|png|webp)/i.test(url)) continue;
+			if (/svg|lazyload|komikkita\.png|cropped-|discord|telegram|-icon|logo/i.test(url)) continue;
+			return this.normalizeCover(url);
+		}
+		return '';
+	}
 	private async fetchCategoryCover(categoryId: string, categorySlug?: string): Promise<string> {
 		const slug = categorySlug || categoryId;
 		try {
-			const html = await this.fetchHtml(`/category/${slug}/`);
-			const re =
-				/(?:src|data-src)=["']?([^"'\s>]*(?:wp-content\/uploads|wp\.com\/komikkita\.net)[^"'\s>]*)/gi;
-			for (const m of html.matchAll(re)) {
-				const url = BaseSource.decode(m[1]);
-				if (!/\.(?:jpe?g|png|webp)/i.test(url)) continue;
-				if (/svg|lazyload|komikkita\.png|cropped-|discord|telegram|-icon|logo/i.test(url)) continue;
-				return this.normalizeCover(url);
-			}
+			return this.coverFromArchive(await this.fetchHtml(`/category/${slug}/`));
 		} catch (e) {
 			console.warn('[Komikkita] fetchCategoryCover failed:', e);
+			return '';
 		}
-		return '';
 	}
 	/** The category list with a cover per item, for the listing and the search. */
 	private async withCovers(data: WPCategory[]): Promise<Manga[]> {
@@ -176,13 +179,55 @@ export class KomikkitaSource extends BaseSource {
 		return posts;
 	}
 
+	/**
+	 * The site's own series list: newest update first, 20 series a page, each card with the
+	 * series title and cover. The list is the only place that knows the order and the cards.
+	 */
+	private async listCards(
+		page: number
+	): Promise<Array<{ slug: string; title: string; cover: string }>> {
+		const html = await this.fetchHtml(`/manga/?page=${page}&order=update`);
+		const cards: Array<{ slug: string; title: string; cover: string }> = [];
+		for (const chunk of html.split('class="bsx"').slice(1)) {
+			const link = chunk.match(/<a href="[^"]*\/manga\/([^"\/]+)\/" title="([^"]*)"/);
+			const img = chunk.match(
+				/(?:data-src|src)="(https:\/\/[^"]*(?:wp-content\/uploads|wp\.com)[^"]*)"/
+			);
+			// Cards repeat in the page's side blocks; only the ones with a cover count.
+			if (link && img) {
+				cards.push({ slug: link[1], title: BaseSource.decode(link[2]), cover: img[1] });
+			}
+		}
+		return cards;
+	}
+
 	async getLatestManga(page: number): Promise<Manga[]> {
 		try {
 			const p = Number.isFinite(page) && page > 1 ? Math.floor(page) : 1;
-			const data = await this.fetchJson<WPCategory[]>(
-				`${KomikkitaSource.WP_REST}/categories?per_page=24&page=${p}&orderby=count&order=desc`
-			);
-			return await this.withCovers(data);
+			const cards = await this.listCards(p);
+			if (!cards.length) return [];
+			// A duplicated series page takes a "-2" suffix; the term itself keeps the stem.
+			const stem = (slug: string) => slug.replace(/-\d+$/, '');
+			const slugs = [...new Set(cards.flatMap((card) => [card.slug, stem(card.slug)]))];
+			// The cards carry the slug; one batch turns the slugs into the series term ids.
+			const cats = await this.fetchJson<WPCategory[]>(
+				`${KomikkitaSource.WP_REST}/categories?slug=${slugs.join(',')}&per_page=100&_fields=id,slug`
+			).catch(() => [] as WPCategory[]);
+			const idBySlug = new Map(cats.map((cat) => [cat.slug, cat.id]));
+			const seen = new Set<number>();
+			const manga: Manga[] = [];
+			for (const card of cards) {
+				const id = idBySlug.get(card.slug) ?? idBySlug.get(stem(card.slug));
+				if (!id || seen.has(id)) continue;
+				seen.add(id);
+				manga.push({
+					id: `/category/${id}`,
+					title: card.title,
+					cover: card.cover,
+					sourceId: this.id
+				});
+			}
+			return manga;
 		} catch (e) {
 			console.error('[Komikkita] getLatestManga failed:', e);
 			return [];
@@ -239,8 +284,8 @@ export class KomikkitaSource extends BaseSource {
 					.trim();
 			}
 
-			// Cover from archive page
-			cover = await this.fetchCategoryCover(categoryId, categorySlug);
+			// Cover from the archive page already read here, not a second fetch of it.
+			cover = this.coverFromArchive(html);
 
 			// Description from meta description
 			const metaDesc = BaseSource.tag(html, /<meta\b[^>]*name=["']description["'][^>]*>/i);

@@ -211,14 +211,20 @@ export class AsuraSource extends BaseSource {
 		const cover = this.extractCover(html);
 
 		// Chapter links are: /comics/{slug}/chapter/{num}. The page repeats the list
-		// across tab panels, so dedupe by chapter id.
-		const mangaSlug = normalizedId.replace('/comics/', '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+		// across tab panels, so dedupe by chapter id. The site appends a version token
+		// (-ce13e3a9) to the series slug and ignores it on read, so the href may carry a
+		// token the requested id does not have (or the other way round): keep it optional.
+		const base = normalizedId.replace('/comics/', '').replace(/-[0-9a-f]{4,}$/, '');
+		const mangaSlug = base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 		const chapters: Chapter[] = [];
 		const seen = new Set<string>();
 
 		for (const { body } of BaseSource.records(
 			html,
-			new RegExp(`<a\\b[^>]*href="/comics/${mangaSlug}/chapter/[^"]*"[^>]*>`, 'gi')
+			new RegExp(
+				`<a\\b[^>]*href="/comics/${mangaSlug}(?:-[0-9a-f]{4,})?/chapter/[^"]*"[^>]*>`,
+				'gi'
+			)
 		)) {
 			const link = BaseSource.attr(BaseSource.open(body), 'href');
 			if (!link) continue;

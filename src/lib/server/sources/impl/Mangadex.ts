@@ -33,6 +33,9 @@ interface MDChapterAttributes {
 	chapter: string | null;
 	title: string | null;
 	publishAt: string;
+	/** Set on a chapter hosted by the official site: it has no images on MangaDex. */
+	externalUrl?: string | null;
+	isUnavailable?: boolean;
 }
 
 interface MDChapterItem {
@@ -42,6 +45,7 @@ interface MDChapterItem {
 
 interface MDChapterResponse {
 	data: MDChapterItem[];
+	total?: number;
 }
 
 interface MDAtHomeResponse {
@@ -115,33 +119,63 @@ export class MangadexSource extends BaseSource {
 		}
 	}
 
-	/** Chapter list: EN + ID first, every language as the fallback. [] when the feed fails. */
+	/**
+	 * Chapter list: EN + ID first, every language as the fallback. [] when the feed fails.
+	 * The feed caps one page at 100 entries, so a longer series needs the following offsets:
+	 * `total` arrives with the first page, and Detective Conan has 1560 entries.
+	 */
 	private async chapters(mangaId: string): Promise<Chapter[]> {
-		// Fetch chapter list - try EN + ID first, fallback to all languages
-		const chapUrl =
-			`/manga/${mangaId}/feed?translatedLanguage[]=en&translatedLanguage[]=id` +
-			`&order[chapter]=desc&limit=100&contentRating[]=safe&contentRating[]=suggestive&contentRating[]=erotica&contentRating[]=pornographic`;
-		let chapters: Chapter[] = [];
+		const feed = (langs: string, offset: number) =>
+			this.fetchJson<MDChapterResponse>(
+				`/manga/${mangaId}/feed?${langs}&order[chapter]=desc&limit=100&offset=${offset}` +
+					`&contentRating[]=safe&contentRating[]=suggestive&contentRating[]=erotica&contentRating[]=pornographic`
+			);
 		try {
-			let chapData = await this.fetchJson<MDChapterResponse>(chapUrl);
-			if (!chapData.data || chapData.data.length === 0) {
-				const fallbackUrl = `/manga/${mangaId}/feed?order[chapter]=desc&limit=100&contentRating[]=safe&contentRating[]=suggestive&contentRating[]=erotica&contentRating[]=pornographic`;
-				chapData = await this.fetchJson<MDChapterResponse>(fallbackUrl);
+			let langs = 'translatedLanguage[]=en&translatedLanguage[]=id';
+			let first = await feed(langs, 0);
+			if (!first.data || first.data.length === 0) {
+				langs = ''; // No EN/ID upload: every language is the fallback.
+				first = await feed(langs, 0);
 			}
 
-			chapters = (chapData.data || []).map((c) => {
-				const num = parseFloat(c.attributes.chapter || '0') || 0;
-				return {
+			const rows = [...(first.data || [])];
+			// A Worker allows 50 subrequests per request: 34 feed pages (3400 entries) leave room
+			// for the chapter and image calls. Sorted desc, so a cut keeps the newest chapters.
+			const maxOffset = Math.min(first.total ?? 0, 3400);
+			if ((first.total ?? 0) > maxOffset)
+				console.error('[MangaDex] feed truncated at', maxOffset, 'of', first.total);
+			const offsets: number[] = [];
+			for (let o = 100; o < maxOffset; o += 100) offsets.push(o);
+			while (offsets.length) {
+				// 6 at a time: 16 pages of Detective Conan in 3 rounds instead of one by one.
+				const pages = await Promise.allSettled(offsets.splice(0, 6).map((o) => feed(langs, o)));
+				// A failed offset must not throw away the pages that did arrive.
+				for (const p of pages) if (p.status === 'fulfilled') rows.push(...(p.value.data || []));
+			}
+
+			const chapters: Chapter[] = [];
+			const seen = new Set<string>();
+			for (const c of rows) {
+				// A chapter that lives on the official site (MangaPlus) has no images here, and
+				// the reader would open an empty page: 38 of this manga's 39 rows are like that.
+				if (c.attributes.externalUrl || c.attributes.isUnavailable) continue;
+				const raw = c.attributes.chapter;
+				// One chapter uploaded by several groups is still one row in the list.
+				if (raw && seen.has(raw)) continue;
+				if (raw) seen.add(raw);
+				const num = parseFloat(raw || '0') || 0;
+				chapters.push({
 					id: `/${mangaId}/chapter/${c.id}`,
-					title: c.attributes.title || (c.attributes.chapter ? `Chapter ${num}` : 'Oneshot'),
+					title: c.attributes.title || (raw ? `Chapter ${num}` : 'Oneshot'),
 					number: num,
 					date: c.attributes.publishAt || ''
-				};
-			});
+				});
+			}
+			return chapters;
 		} catch (e) {
 			console.error('[MangaDex] chapters fetch failed:', e);
+			return [];
 		}
-		return chapters;
 	}
 
 	async getMangaDetails(mangaId: string): Promise<MangaDetails> {

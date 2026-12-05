@@ -25,6 +25,11 @@ for (const s of getAllSources()) {
 	const d = await s.getMangaDetails(list[0].id);
 	const chapterId = d.chapters[0]?.id || '';
 	const mangaId = strip(chapterId) || chapterId;
+	if (!mangaId) {
+		// No chapter to take an id from (upstream answered nothing): nothing to replay.
+		console.log(`SKIP ${s.id} no chapter list to replay`);
+		continue;
+	}
 
 	// An id that does not start with "/" is glued onto the source in the history link.
 	ok(d.id.startsWith('/'), `${s.id} chapter list id starts with "/" (${d.id})`);

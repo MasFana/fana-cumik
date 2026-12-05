@@ -179,21 +179,37 @@ export class KomikcastSource extends BaseSource {
 	}
 
 	/**
-	 * Every chapter of a series. The endpoint caps one page at 500 rows, so a longer
-	 * series needs the following pages too: follow `meta.last_page`, and stop on an empty
-	 * batch. There is no page cap of our own — martial-peak has 4660 chapters (10 pages) —
-	 * so 100 pages is only a runaway guard for an API that repeats rows forever.
+	 * Every chapter of a series. The endpoint caps one page at 500 rows, so a longer series
+	 * needs the following pages too. Page 1 carries `meta.last_page`, so the rest goes out 6
+	 * at a time: martial-peak (4660 chapters, 10 pages) needs 1 round of 6 plus 3. Without a
+	 * page count the old page-by-page probe runs, and an empty page still ends the list.
+	 * 100 pages is only a runaway guard for an API that repeats rows forever.
 	 */
 	private async fetchChapters(slug: string): Promise<KomikcastChapterApiResponse['data']> {
-		const all: KomikcastChapterApiResponse['data'] = [];
-		for (let page = 1; page <= 100; page++) {
-			const res = await this.fetchJson<KomikcastChapterApiResponse>(
-				`/api/v1/series/${encodeURIComponent(slug)}/chapters?order=desc&per_page=500&page=${page}`
+		const page = (n: number) =>
+			this.fetchJson<KomikcastChapterApiResponse>(
+				`/api/v1/series/${encodeURIComponent(slug)}/chapters?order=desc&per_page=500&page=${n}`
 			);
-			const batch = res.data || [];
-			if (batch.length === 0) break;
-			all.push(...batch);
-			if (page >= (res.meta?.last_page ?? Infinity)) break;
+		let res = await page(1);
+		const all = [...(res.data || [])];
+		const last = Math.min(res.meta?.last_page ?? 0, 100);
+		if (!last) {
+			for (let n = 2; all.length > 0 && n <= 100; n++) {
+				res = await page(n);
+				if (!res.data?.length) break;
+				all.push(...res.data);
+			}
+			return all;
+		}
+		const queue: number[] = [];
+		for (let n = 2; n <= last; n++) queue.push(n);
+		while (queue.length) {
+			// Promise.all keeps the page order; one failed page fails the render, as before.
+			const pages = await Promise.all(queue.splice(0, 6).map(page));
+			for (const p of pages) {
+				if (!p.data?.length) return all; // an announced page that is empty ends the list
+				all.push(...p.data);
+			}
 		}
 		return all;
 	}

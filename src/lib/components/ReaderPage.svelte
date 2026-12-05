@@ -32,7 +32,6 @@
 	} = $props();
 
 	let containerEl: HTMLDivElement | null = $state(null);
-	let isVisible = $state(false);
 	let loaded = $state(false);
 	let error = $state(false);
 	let retryCount = $state(0);
@@ -71,7 +70,6 @@
 		const viewObserver = new IntersectionObserver(
 			(entries) => {
 				for (const entry of entries) {
-					isVisible = entry.isIntersecting;
 					if (entry.isIntersecting && entry.intersectionRatio >= 0.2) {
 						onVisible?.(pageIndex);
 					}
@@ -120,8 +118,9 @@
 		? 'min-h-[500px] justify-center bg-zinc-950/40 sm:min-h-[650px]'
 		: 'min-h-0'}"
 >
-	<!-- Loading state with Cat Paw Outline animation -->
-	{#if !loaded && !error}
+	<!-- Loading state with Cat Paw Outline animation. Only near the current page:
+	     a 250-image chapter would otherwise ship 250 loader SVGs. -->
+	{#if !loaded && !error && isNear}
 		<div
 			class="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center p-6"
 		>

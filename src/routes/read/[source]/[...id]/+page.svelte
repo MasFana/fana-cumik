@@ -494,6 +494,7 @@
 	type="article"
 	image={pages?.[0] || mangaInfo?.cover || ''}
 	canonical={$page.url.pathname}
+	noindex={!!error || !pages?.length}
 />
 
 <svelte:window onscroll={handleScroll} />

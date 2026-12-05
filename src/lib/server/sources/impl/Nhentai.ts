@@ -108,10 +108,11 @@ export class NhentaiSource extends BaseSource {
 				return data;
 			} catch (e) {
 				// Only a status the site answered with is final. A dropped connection throws a
-				// bare "fetch failed", and 429/5xx ask for the same request again.
+				// bare "fetch failed", and 429/5xx ask for the same request again. A drop clears
+				// by itself, so it retries at once; a 429 needs the long holds.
 				const status = Number(/(?:^|:\s)(\d{3})\s/.exec((e as Error).message)?.[1] ?? 0);
 				if (attempt >= waits.length || (status > 0 && status < 500 && status !== 429)) throw e;
-				await new Promise((r) => setTimeout(r, waits[attempt]));
+				await new Promise((r) => setTimeout(r, status === 0 ? 250 : waits[attempt]));
 			}
 		}
 	}
