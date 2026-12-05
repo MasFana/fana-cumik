@@ -7,7 +7,6 @@ import { AsuraSource } from '../src/lib/server/sources/impl/Asura';
 import { ElftoonSource } from '../src/lib/server/sources/impl/Elftoon';
 import { KomikuSource } from '../src/lib/server/sources/impl/Komiku';
 import { KomikapkSource } from '../src/lib/server/sources/impl/KomikapkSource';
-import { KomikcastSource } from '../src/lib/server/sources/impl/KomikcastSource';
 import { KomikindoSource } from '../src/lib/server/sources/impl/KomikindoSource';
 import { MangadexSource } from '../src/lib/server/sources/impl/Mangadex';
 import { MgekoSource } from '../src/lib/server/sources/impl/Mgeko';
@@ -24,7 +23,6 @@ const ADAPTERS: Record<string, new () => IMangaSource> = {
 	elftoon: ElftoonSource,
 	komiku: KomikuSource,
 	komikapk: KomikapkSource,
-	komikcast: KomikcastSource,
 	komikindo: KomikindoSource,
 	mangadex: MangadexSource,
 	mgeko: MgekoSource,

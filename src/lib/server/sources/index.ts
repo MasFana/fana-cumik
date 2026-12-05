@@ -13,7 +13,6 @@ import { KomikindoSource } from './impl/KomikindoSource';
 import { KomikkitaSource } from './impl/KomikkitaSource';
 import { MangadexSource } from './impl/Mangadex';
 import { KomikapkSource } from './impl/KomikapkSource';
-import { KomikcastSource } from './impl/KomikcastSource';
 import { MgekoSource } from './impl/Mgeko';
 import { NhentaiSource } from './impl/Nhentai';
 import { ShinigamiSource } from './impl/ShinigamiSource';
@@ -34,7 +33,6 @@ const sources: Record<string, IMangaSource> = {
 	vortex: new VortexSource(),
 	omega: new OmegaSource(),
 	komikapk: new KomikapkSource(),
-	komikcast: new KomikcastSource(),
 	shinigami: new ShinigamiSource(),
 	nhentai: new NhentaiSource(),
 	weebcentral: new WeebcentralSource()

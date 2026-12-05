@@ -34,11 +34,11 @@ const entry = (id: string) => ({
 	mangaId: id,
 	mangaSlug: id,
 	mangaTitle: id,
-	cover: `https://komikcast.top/${id}.png`,
+	cover: `https://asurascans.com/${id}.png`,
 	chapterId: 'c1',
 	chapterTitle: 'Chapter 1',
 	chapterNumber: 1,
-	sourceId: 'komikcast'
+	sourceId: 'asura'
 });
 
 // Corrupt payloads must read as "no history" instead of throwing.
@@ -97,10 +97,10 @@ removeFromHistory('n59');
 ok('removeFromHistory', getHistory().length === 49 && getHistory()[0].mangaId === 'n58');
 
 // Chapter progress survives a corrupt pair.
-store.set('fana-cumik_prog_komikcast_c1', '{oops');
-ok('corrupt progress -> null', getChapterProgress('komikcast', 'c1') === null);
-saveChapterProgress('komikcast', 'c1', { pageIndex: 7, scrollY: 1234, totalPages: 40 });
-const p = getChapterProgress('komikcast', 'c1');
+store.set('fana-cumik_prog_asura_c1', '{oops');
+ok('corrupt progress -> null', getChapterProgress('asura', 'c1') === null);
+saveChapterProgress('asura', 'c1', { pageIndex: 7, scrollY: 1234, totalPages: 40 });
+const p = getChapterProgress('asura', 'c1');
 ok(
 	'progress roundtrip',
 	p?.pageIndex === 7 && p?.totalPages === 40 && (p?.timestamp ?? 0) > 0,

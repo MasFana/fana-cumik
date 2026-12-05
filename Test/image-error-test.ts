@@ -12,27 +12,24 @@ const img = () =>
 const ev = (el: HTMLImageElement) => ({ currentTarget: el }) as unknown as Event;
 
 const el = img();
-ok(
-	'first failure -> true',
-	onImageError(ev(el), 'https://komikcast.top/a.png', 'komikcast') === true
-);
-ok('src becomes the proxy url', el.src === proxyImage('https://komikcast.top/a.png', 'komikcast'));
+ok('first failure -> true', onImageError(ev(el), 'https://asurascans.com/a.png', 'asura') === true);
+ok('src becomes the proxy url', el.src === proxyImage('https://asurascans.com/a.png', 'asura'));
 ok('proxy url is same-origin', el.src.startsWith('/api/proxy?url='));
 
 const after = el.src;
 ok(
 	'second failure -> false (no loop)',
-	onImageError(ev(el), 'https://komikcast.top/a.png', 'komikcast') === false
+	onImageError(ev(el), 'https://asurascans.com/a.png', 'asura') === false
 );
 ok('src untouched on the second failure', el.src === after);
 
 const empty = img();
-ok('empty url -> false', onImageError(ev(empty), '', 'komikcast') === false && empty.src === '');
+ok('empty url -> false', onImageError(ev(empty), '', 'asura') === false && empty.src === '');
 ok(
 	'null target -> false',
 	onImageError(ev(null as unknown as HTMLImageElement), 'https://x/y.png', 's') === false
 );
-ok('proxyImage("") -> ""', proxyImage('', 'komikcast') === '');
+ok('proxyImage("") -> ""', proxyImage('', 'asura') === '');
 
 console.log(fail === 0 ? '\nALL PASS' : `\n${fail} FAILED`);
 process.exit(fail === 0 ? 0 : 1);

@@ -1,12 +1,10 @@
 /**
  * A chapter link reaches getMangaDetails as the manga id, because the reader keeps whatever
- * the chapter path left after the shared strip. Four sources need the series back from it:
- * komikapk and komikcast carry the series in the chapter path, shinigami only in its API,
- * komikindo in a link on the chapter page. The four do not share a base URL, so each is
- * stubbed by path.
+ * the chapter path left after the shared strip. Three sources need the series back from it:
+ * komikapk carries the series in the chapter path, shinigami only in its API, komikindo in a
+ * link on the chapter page. The three do not share a base URL, so each is stubbed by path.
  */
 import { KomikapkSource } from '../src/lib/server/sources/impl/KomikapkSource';
-import { KomikcastSource } from '../src/lib/server/sources/impl/KomikcastSource';
 import { KomikindoSource } from '../src/lib/server/sources/impl/KomikindoSource';
 import { ShinigamiSource } from '../src/lib/server/sources/impl/ShinigamiSource';
 
@@ -40,23 +38,6 @@ const stubs = [
 			'<a href="/komik/abc/kmapk/00">Chapter 00</a><a href="/komik/abc/kmapk/52.1">52.1</a>'
 	),
 	route(
-		'komikcast.top/one-piece-chapter-1-bahasa-indonesia',
-		'<script type="application/ld+json">{"@type":"BreadcrumbList","itemListElement":[' +
-			'{"item":"https://komikcast.top"},{"item":"https://komikcast.top/one-piece"},' +
-			'{"item":"https://komikcast.top/one-piece-chapter-1-bahasa-indonesia"}]}</script>'
-	),
-	route(
-		'komikcast.top/one-piece',
-		'<script type="application/ld+json">{"@type":"BookSeries","name":"One Piece"}</script>'
-	),
-	route(
-		'komikcast.top/api/v1/series/one-piece/chapters',
-		'{"data":[{"slug":"one-piece-chapter-1180-bahasa-indonesia","number":1180,' +
-			'"number_label":"Chapter 1180","published_at":"2026-01-01T00:00:00+00:00"}],' +
-			'"meta":{"current_page":1,"last_page":1,"total":1}}',
-		'application/json'
-	),
-	route(
 		`${API}/chapter/detail/${CHAPTER_UUID}`,
 		`{"data":{"chapter_id":"${CHAPTER_UUID}","manga_id":"${MANGA_UUID}"}}`,
 		'application/json'
@@ -88,25 +69,6 @@ console.assert(calls[0] === 'https://komikapk.app/komik/abc', 'komikapk fetch: '
 console.assert(kapk.id === '/komik/abc', 'komikapk id: ' + kapk.id);
 console.assert(kapk.chapters.length === 2, 'komikapk chapters: ' + kapk.chapters.length);
 
-// komikcast resolves the series through the chapter page breadcrumb, then lists its chapters.
-calls.length = 0;
-const kc = await new KomikcastSource().getMangaDetails('/one-piece-chapter-1-bahasa-indonesia');
-console.assert(kc.id.replace(/\/$/, '') === '/one-piece', 'komikcast id: ' + kc.id);
-console.assert(kc.title === 'One Piece', 'komikcast title: ' + kc.title);
-console.assert(
-	calls.some((u) => u.includes('/api/v1/series/one-piece/chapters')),
-	'komikcast chapters call missing: ' + calls.join(' ')
-);
-console.assert(kc.chapters[0]?.number === 1180, 'komikcast chapter number');
-// A series path stays a series path: no breadcrumb fetch.
-calls.length = 0;
-const kc2 = await new KomikcastSource().getMangaDetails('/one-piece');
-console.assert(kc2.id.replace(/\/$/, '') === '/one-piece', 'komikcast series id: ' + kc2.id);
-console.assert(
-	!calls.some((u) => u.includes('breadcrumb')),
-	'komikcast fetched a breadcrumb for a series: ' + calls.join(' ')
-);
-
 // shinigami looks the series up through the chapter endpoint.
 calls.length = 0;
 const sh = await new ShinigamiSource().getMangaDetails(`/chapter/${CHAPTER_UUID}`);
@@ -127,5 +89,5 @@ console.assert(calls.length === 2, 'komikindo fetches: ' + calls.join(' '));
 
 globalThis.fetch = realFetch;
 console.log(
-	'PASS chapter-to-series: komikapk, komikcast, shinigami resolve the series from a chapter id'
+	'PASS chapter-to-series: komikapk, shinigami, komikindo resolve the series from a chapter id'
 );

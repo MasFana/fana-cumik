@@ -48,7 +48,6 @@ const QUERY: Record<string, string> = {
 	vortex: 'solo',
 	omega: 'milf',
 	komikapk: 'magic',
-	komikcast: 'isekai',
 	shinigami: 'demonic',
 	nhentai: 'vanilla',
 	weebcentral: 'solo'

@@ -1,6 +1,5 @@
 /**
  * Pagination fixes, stubbed fetch (no network):
- * - komikcast: page 1 says last_page, the rest goes out in parallel batches, order is kept.
  * - mangadex: the feed caps at 100 entries, so `total` drives the offset pages, and one
  *   chapter uploaded by several groups stays one row.
  * - asura: the site appends a version token to the series slug and ignores it on read, so a
@@ -12,7 +11,6 @@
  *   node /tmp/paging-fixes.mjs
  */
 import assert from 'node:assert/strict';
-import { KomikcastSource } from '../src/lib/server/sources/impl/KomikcastSource';
 import { MangadexSource } from '../src/lib/server/sources/impl/Mangadex';
 import { AsuraSource } from '../src/lib/server/sources/impl/Asura';
 
@@ -31,30 +29,7 @@ function stub(body: (url: string) => string) {
 const pageOf = (u: string) => Number(u.match(/[?&]page=(\d+)/)?.[1]);
 const offsetOf = (u: string) => Number(u.match(/[?&]offset=(\d+)/)?.[1]);
 
-// 1. Komikcast: 3 pages x 2 rows, fetched by the page count the first response announced.
-{
-	stub((url) => {
-		const page = pageOf(url);
-		return JSON.stringify({
-			data: [{ chapter: `${page}9` }, { chapter: `${page}8` }],
-			meta: { current_page: page, last_page: 3, total: 6, per_page: 2 }
-		});
-	});
-	const source = new KomikcastSource() as unknown as {
-		fetchChapters(slug: string): Promise<Array<{ chapter: string }>>;
-	};
-	const all = await source.fetchChapters('x');
-	const pages = calls.map(pageOf).sort();
-	assert.deepEqual(pages, [1, 2, 3], 'one request per page: ' + pages.join(','));
-	assert.deepEqual(
-		all.map((r) => r.chapter),
-		['19', '18', '29', '28', '39', '38'],
-		'page order kept: ' + all.map((r) => r.chapter).join(',')
-	);
-	console.log('PASS komikcast pages =', pages.length, 'rows =', all.length);
-}
-
-// 2. Mangadex: 250 entries behind a 100-entry cap, with group duplicates to drop.
+// 1. Mangadex: 250 entries behind a 100-entry cap, with group duplicates to drop.
 {
 	stub((url) => {
 		if (!url.includes('/feed?')) {
@@ -99,7 +74,7 @@ const offsetOf = (u: string) => Number(u.match(/[?&]offset=(\d+)/)?.[1]);
 	);
 }
 
-// 3. Asura: hrefs carry a version token the requested id does not have.
+// 2. Asura: hrefs carry a version token the requested id does not have.
 {
 	const html = `<!doctype html><html><body><h1>Unrivaled Spear Demon</h1>
 <a href="/comics/unrivaled-spear-demon-ce13e3a9/chapter/2"><span class="font-medium">Chapter 2</span><span class="text-sm text-white/40">2 days ago</span></a>

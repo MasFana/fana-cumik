@@ -19,8 +19,6 @@ const USER_AGENT =
 const ALLOWED_HOSTS = [
 	'asurascans.com', // asura covers
 	'komiku.org', // komiku thumbnails + chapter pages
-	'komikcast.top', // komikcast covers + chapter pages
-	'img.klikcdn.com', // komikcast chapter pages (moved off kc-img)
 	'komikkita.net', // komikkita covers
 	'komikkita1.b-cdn.net', // komikkita chapter pages
 	'komiku.to', // komiku thumbnails

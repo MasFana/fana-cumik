@@ -62,12 +62,12 @@ const run = async () => {
 
 	// Host confusion: userinfo, suffix tricks, a trailing dot and case.
 	for (const [label, target] of [
-		['userinfo trick', 'https://komikcast.top@evil.com/a.jpg'],
-		['suffix trick', 'https://komikcast.top.evil.com/a.jpg'],
-		['prefix trick', 'https://evilkomikcast.top/a.jpg'],
-		['trailing dot', 'https://komikcast.top./a.jpg'],
-		['at in path', 'https://evil.com/#@komikcast.top/a.jpg'],
-		['backslash trick', 'https://evil.com\\@komikcast.top/a.jpg']
+		['userinfo trick', 'https://komiku.org@evil.com/a.jpg'],
+		['suffix trick', 'https://komiku.org.evil.com/a.jpg'],
+		['prefix trick', 'https://evilkomiku.org/a.jpg'],
+		['trailing dot', 'https://komiku.org./a.jpg'],
+		['at in path', 'https://evil.com/#@komiku.org/a.jpg'],
+		['backslash trick', 'https://evil.com\\@komiku.org/a.jpg']
 	] as const) {
 		calls = [];
 		queue = [{ url: target }];
@@ -82,8 +82,8 @@ const run = async () => {
 
 	// Case does not matter to the allowlist, so this one reaches the fetch.
 	calls = [];
-	queue = [{ url: 'https://KOMIKCAST.TOP/a.png' }];
-	r = await call('url=https%3A%2F%2FKOMIKCAST.TOP%2Fa.png');
+	queue = [{ url: 'https://KOMIKU.ORG/a.png' }];
+	r = await call('url=https%3A%2F%2FKOMIKU.ORG%2Fa.png');
 	ok(
 		'uppercase host allowed',
 		r.status === 200 && calls.length === 1,
@@ -107,23 +107,23 @@ const run = async () => {
 	// A response without a usable url must not become a 500.
 	calls = [];
 	queue = [{ url: '' }];
-	r = await call('url=https%3A%2F%2Fkomikcast.top%2Fposter.png');
+	r = await call('url=https%3A%2F%2Fkomiku.org%2Fposter.png');
 	gap('empty response.url -> not 5xx', r.status < 500, `got ${r.status} ${r.body}`);
 
 	// Non-image content type.
-	queue = [{ url: 'https://komikcast.top/page', contentType: 'text/html' }];
-	r = await call('url=https%3A%2F%2Fkomikcast.top%2Fpage');
+	queue = [{ url: 'https://komiku.org/page', contentType: 'text/html' }];
+	r = await call('url=https%3A%2F%2Fkomiku.org%2Fpage');
 	ok('text/html -> 415', r.status === 415, r.body);
 
 	// SVG is an image type but runs script inline, so it must be refused.
-	queue = [{ url: 'https://komikcast.top/x.svg', contentType: 'image/svg+xml' }];
-	r = await call('url=https%3A%2F%2Fkomikcast.top%2Fx.svg');
+	queue = [{ url: 'https://komiku.org/x.svg', contentType: 'image/svg+xml' }];
+	r = await call('url=https%3A%2F%2Fkomiku.org%2Fx.svg');
 	ok('image/svg+xml -> 415', r.status === 415, r.body);
 
 	// Happy path: streamed body, immutable cache header, CORS.
 	calls = [];
-	queue = [{ url: 'https://komikcast.top/poster.png' }];
-	r = await call('url=https%3A%2F%2Fkomikcast.top%2Fposter.png');
+	queue = [{ url: 'https://komiku.org/poster.png' }];
+	r = await call('url=https%3A%2F%2Fkomiku.org%2Fposter.png');
 	const cc = r.res.headers.get('cache-control') ?? '';
 	ok(
 		'image -> 200 image/png',
@@ -133,8 +133,8 @@ const run = async () => {
 	ok('CORS open', r.res.headers.get('access-control-allow-origin') === '*');
 	ok('nosniff set', r.res.headers.get('x-content-type-options') === 'nosniff');
 	// A parameter on the type is normal and must not read as a non-image.
-	queue = [{ url: 'https://komikcast.top/p2.jpg', contentType: 'image/jpeg; charset=binary' }];
-	r = await call('url=https%3A%2F%2Fkomikcast.top%2Fp2.jpg');
+	queue = [{ url: 'https://komiku.org/p2.jpg', contentType: 'image/jpeg; charset=binary' }];
+	r = await call('url=https%3A%2F%2Fkomiku.org%2Fp2.jpg');
 	ok(
 		'image/jpeg; charset=binary -> 200 image/jpeg',
 		r.status === 200 && r.res.headers.get('content-type') === 'image/jpeg',
@@ -142,8 +142,8 @@ const run = async () => {
 	);
 
 	// Upstream failure keeps the upstream status.
-	queue = [{ url: 'https://komikcast.top/poster.png', status: 404, contentType: 'text/html' }];
-	r = await call('url=https%3A%2F%2Fkomikcast.top%2Fposter.png');
+	queue = [{ url: 'https://komiku.org/poster.png', status: 404, contentType: 'text/html' }];
+	r = await call('url=https%3A%2F%2Fkomiku.org%2Fposter.png');
 	ok('upstream 404 -> 404', r.status === 404, r.body);
 
 	// MangaDex at-home node failure falls back to uploads, once.
@@ -164,8 +164,8 @@ const run = async () => {
 
 	// The fallback must not run for any other host, and never more than twice.
 	calls = [];
-	queue = [{ url: 'https://komikcast.top/poster.png', status: 500, contentType: 'text/html' }];
-	r = await call('url=https%3A%2F%2Fkomikcast.top%2Fposter.png&source=mangadex');
+	queue = [{ url: 'https://komiku.org/poster.png', status: 500, contentType: 'text/html' }];
+	r = await call('url=https%3A%2F%2Fkomiku.org%2Fposter.png&source=mangadex');
 	ok(
 		'no fallback off mangadex.network',
 		calls.length === 1 && r.status === 500,

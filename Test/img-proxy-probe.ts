@@ -18,7 +18,11 @@ const UA =
 async function probe(url: string, referer: string): Promise<string> {
 	try {
 		const res = await fetch(url, {
-			headers: { 'User-Agent': UA, Accept: 'image/*,*/*;q=0.8', ...(referer ? { Referer: referer } : {}) },
+			headers: {
+				'User-Agent': UA,
+				Accept: 'image/*,*/*;q=0.8',
+				...(referer ? { Referer: referer } : {})
+			},
 			signal: AbortSignal.timeout(20000)
 		});
 		const type = res.headers.get('content-type') || '';
@@ -32,7 +36,8 @@ async function sample(source: IMangaSource) {
 	const out: { role: string; url: string; host: string }[] = [];
 	const latest = await source.getLatestManga(1);
 	if (!latest.length) return out;
-	if (latest[0].cover) out.push({ role: 'cover', url: latest[0].cover, host: new URL(latest[0].cover).host });
+	if (latest[0].cover)
+		out.push({ role: 'cover', url: latest[0].cover, host: new URL(latest[0].cover).host });
 	const details = await source.getMangaDetails(latest[0].id);
 	const chapter = details.chapters[0];
 	if (!chapter) return out;
@@ -41,8 +46,14 @@ async function sample(source: IMangaSource) {
 	return out;
 }
 
-const results: { source: string; role: string; host: string; direct: string; site: string; proxy: string }[] =
-	[];
+const results: {
+	source: string;
+	role: string;
+	host: string;
+	direct: string;
+	site: string;
+	proxy: string;
+}[] = [];
 for (const source of getAllSources()) {
 	try {
 		for (const s of await sample(source)) {
@@ -56,14 +67,35 @@ for (const source of getAllSources()) {
 			});
 		}
 	} catch (e) {
-		results.push({ source: source.id, role: '-', host: '-', direct: 'ERR', site: (e as Error).message.slice(0, 40), proxy: '-' });
+		results.push({
+			source: source.id,
+			role: '-',
+			host: '-',
+			direct: 'ERR',
+			site: (e as Error).message.slice(0, 40),
+			proxy: '-'
+		});
 	}
 }
 
 const w = (s: string, n: number) => s.padEnd(n).slice(0, n);
-console.log(w('source', 12), w('role', 6), w('host', 30), w('direct', 16), w('from site', 16), 'via proxy');
+console.log(
+	w('source', 12),
+	w('role', 6),
+	w('host', 30),
+	w('direct', 16),
+	w('from site', 16),
+	'via proxy'
+);
 for (const r of results) {
-	console.log(w(r.source, 12), w(r.role, 6), w(r.host, 30), w(r.direct, 16), w(r.site, 16), r.proxy);
+	console.log(
+		w(r.source, 12),
+		w(r.role, 6),
+		w(r.host, 30),
+		w(r.direct, 16),
+		w(r.site, 16),
+		r.proxy
+	);
 }
 // One line per host, so the proxy allowlist can be cut down in one read.
 const byHost = new Map<string, string[]>();

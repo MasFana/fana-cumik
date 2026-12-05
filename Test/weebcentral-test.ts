@@ -14,8 +14,14 @@ ok(l1.length > 5, `getLatestManga(1) -> ${l1.length} cards`);
 ok(l2.length > 5, `getLatestManga(2) -> ${l2.length} cards`);
 const l1ids = new Set(l1.map((m) => m.id));
 ok(!l2.some((m) => l1ids.has(m.id)), 'latest page1/page2 disjoint');
-ok(l1.every((m) => /^\/series\/[^/]+\/[^/]+$/.test(m.id)), 'latest ids are /series/<id>/<slug>');
-ok(l1.every((m) => m.cover.startsWith('http')), 'latest covers absolute');
+ok(
+	l1.every((m) => /^\/series\/[^/]+\/[^/]+$/.test(m.id)),
+	'latest ids are /series/<id>/<slug>'
+);
+ok(
+	l1.every((m) => m.cover.startsWith('http')),
+	'latest covers absolute'
+);
 
 // 2. search — paginated via limit=32&offset
 const q = 'solo';
@@ -35,13 +41,22 @@ ok(d.title.length > 0, `details title: ${d.title}`);
 ok(d.cover.startsWith('http'), `details cover: ${d.cover.slice(0, 60)}`);
 ok(d.description.length > 10, `details desc len: ${d.description.length}`);
 ok(d.chapters.length > 50, `details chapters: ${d.chapters.length}`);
-ok(d.chapters.every((c) => c.id.startsWith('/chapters/')), 'chapter ids /chapters/<id>');
-ok(d.chapters.every((c, i, a) => i === 0 || a[i - 1].number >= c.number), 'chapters sorted desc');
+ok(
+	d.chapters.every((c) => c.id.startsWith('/chapters/')),
+	'chapter ids /chapters/<id>'
+);
+ok(
+	d.chapters.every((c, i, a) => i === 0 || a[i - 1].number >= c.number),
+	'chapters sorted desc'
+);
 
 // 4. pages
 const pages = await s.getChapterPages(d.chapters[0].id);
 ok(pages.length > 0, `getChapterPages -> ${pages.length} images`);
-ok(pages.every((p) => p.startsWith('http')), 'page urls absolute');
+ok(
+	pages.every((p) => p.startsWith('http')),
+	'page urls absolute'
+);
 
 console.log(fail === 0 ? '\nALL PASS' : `\n${fail} FAIL`);
 process.exit(fail === 0 ? 0 : 1);
