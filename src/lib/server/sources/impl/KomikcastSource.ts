@@ -32,6 +32,9 @@ interface KomikcastChapterApiResponse {
 	links: { first: string; last: string; prev: string | null; next: string | null };
 	meta: { current_page: number; last_page: number; total: number; per_page: number };
 }
+interface KomikcastSeriesApi {
+	data?: { type?: string; format?: string };
+}
 
 /**
  * Komikcast Adapter (komikcast.top)
@@ -43,6 +46,8 @@ interface KomikcastChapterApiResponse {
  *   komikcast.top/kc-img. The cover (komikcast.top/storage/posters) and the logo
  *   (/assets/) sit on neither, so the src match alone keeps them out.
  * - Image host: komikcast.top/kc-img (no Referer needed, referrerpolicy=no-referrer).
+ * - Web novels share the slug space but store their text, not images: search drops them and
+ *   a novel series keeps its metadata with an empty chapter list.
  */
 export class KomikcastSource extends BaseSource {
 	id = 'komikcast';
@@ -171,7 +176,13 @@ export class KomikcastSource extends BaseSource {
 	async searchManga(query: string): Promise<Manga[]> {
 		try {
 			const html = await this.fetchHtml(`/search?q=${encodeURIComponent(query)}`);
-			return this.parseListing(html);
+			const mangas = this.parseListing(html);
+			// Search mixes novel entries in; the cards carry no type, so the series API tells.
+			// A failed check keeps the card: the detail page hides a novel's chapters anyway.
+			const novels = await Promise.all(
+				mangas.map((m) => this.isNovelSeries(m.id).catch(() => false))
+			);
+			return mangas.filter((_, i) => !novels[i]);
 		} catch (e) {
 			console.error('[Komikcast] searchManga failed:', e);
 			return [];
@@ -212,6 +223,20 @@ export class KomikcastSource extends BaseSource {
 			}
 		}
 		return all;
+	}
+	/**
+	 * Komikcast also hosts web novels: same slug space, same chapter list, but the chapter
+	 * pages hold text in a novel-reader and no images. The app's reader has nothing to show,
+	 * so a novel series keeps its metadata and loses its chapters.
+	 */
+	private isNovelPage(html: string): boolean {
+		return /<title>[^<]*Baca Novel/i.test(html);
+	}
+	private async isNovelSeries(path: string): Promise<boolean> {
+		const { data } = await this.fetchJson<KomikcastSeriesApi>(
+			`/api/v1/series/${encodeURIComponent(this.getMangaSlug(path))}`
+		);
+		return data?.format === 'novel' || data?.type === 'Novel';
 	}
 	/** Series path from a chapter page's breadcrumb (item 2: home, series, chapter). */
 	private async seriesOfChapter(path: string): Promise<string | null> {
@@ -297,13 +322,15 @@ export class KomikcastSource extends BaseSource {
 			else if (detailHtml.includes('>Tamat<')) status = 'Completed';
 			else status = 'Completed'; // default to completed if no badge found
 
-			// Build chapters from API (newest first via order=desc)
-			const chapters: Chapter[] = chapterRows.map((c) => ({
-				id: this.toPath(c.slug),
-				title: c.number_label || `Chapter ${c.number}`,
-				number: c.number,
-				date: c.published_at
-			}));
+			// Build chapters from API (newest first via order=desc); a novel has none to show.
+			const chapters: Chapter[] = this.isNovelPage(detailHtml)
+				? []
+				: chapterRows.map((c) => ({
+						id: this.toPath(c.slug),
+						title: c.number_label || `Chapter ${c.number}`,
+						number: c.number,
+						date: c.published_at
+					}));
 
 			return {
 				id: path,

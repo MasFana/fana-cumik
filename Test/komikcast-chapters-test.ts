@@ -1,7 +1,8 @@
 /**
  * fetchChapters must follow meta.last_page and stop on an empty batch.
  * Regression: martial-peak has 4640 chapters (10 API pages of 500); the old
- * loop stopped at page 4 and reported only 2000. Stubbed fetch, no network.
+ * loop stopped at page 4 and reported only 2000. Also covers the novel guard
+ * and the search filter. Stubbed fetch, no network.
  */
 import assert from 'node:assert/strict';
 import { KomikcastSource } from '../src/lib/server/sources/impl/KomikcastSource';
@@ -82,4 +83,60 @@ async function chaptersFor(batches: number[], lastPage: number | null, total: nu
 	console.log('PASS empty batch wins over last_page=5');
 }
 
+// 5. A novel series (title "Baca Novel ...") has chapters but no images: drop the chapters
+// so the reader is never offered one that cannot load.
+{
+	globalThis.fetch = (async (input: string) => {
+		const url = String(input);
+		if (url.includes('/api/v1/series/martial-peak/chapters'))
+			return new Response(
+				JSON.stringify({
+					data: [
+						{
+							id: 1,
+							slug: 'martial-peak-chapter-5272-bahasa-indonesia',
+							number: 5272,
+							number_label: 'Chapter 5272',
+							title: 'x',
+							published_at: '2026-01-01T00:00:00+00:00'
+						}
+					],
+					meta: { current_page: 1, last_page: 1, total: 1, per_page: 500 }
+				}),
+				{ status: 200 }
+			);
+		return new Response(
+			'<html><head><title>Baca Novel Martial Peak Bahasa Indonesia | Komikcast</title></head>' +
+				'<body><script type="application/ld+json">{"@type":"BookSeries","name":"Martial Peak"}</script></body></html>',
+			{ status: 200 }
+		);
+	}) as typeof fetch;
+	const novel = await new KomikcastSource().getMangaDetails('/martial-peak/');
+	assert.equal(novel.title, 'Martial Peak', 'metadata still there');
+	assert.equal(novel.chapters.length, 0, 'a novel gets no chapters');
+	console.log('PASS novel series -> 0 chapters');
+}
+// 6. Search drops the novel hits and keeps the comics, and keeps a card it cannot check.
+{
+	const card = (slug: string, title: string) =>
+		`<a href="https://komikcast.top/${slug}" class="card card-hover overflow-hidden">` +
+		`<div><img src="https://komikcast.top/storage/posters/${slug}-poster.jpg" alt="${title}"></div>` +
+		`<div><h3>${title}</h3></div></a>`;
+	globalThis.fetch = (async (input: string) => {
+		const url = String(input);
+		if (url.includes('/search'))
+			return new Response(
+				card('martial-peak', 'Martial Peak') +
+					card('one-piece', 'One Piece') +
+					card('broken-check', 'Broken Check'),
+				{ status: 200 }
+			);
+		if (url.includes('/api/v1/series/broken-check')) return new Response('nope', { status: 500 });
+		const format = url.includes('/api/v1/series/martial-peak') ? 'novel' : 'comic';
+		return new Response(JSON.stringify({ data: { type: format, format } }), { status: 200 });
+	}) as typeof fetch;
+	const hits = (await new KomikcastSource().searchManga('martial peak')).map((m) => m.id);
+	assert.deepEqual(hits, ['/one-piece/', '/broken-check/'], 'novel dropped, unchecked card kept');
+	console.log('PASS search keeps comics only ->', hits.join(' '));
+}
 console.log('ALL PASS');
